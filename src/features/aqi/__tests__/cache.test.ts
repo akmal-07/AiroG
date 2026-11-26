@@ -102,4 +102,20 @@ describe('fetchAqi 5-Minute Session Cache Lifecycle', () => {
     await expect(fetchAqiData('UnknownGhostTown999')).rejects.toThrow();
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
+  it('does not cache demo data when a known-city fetch is cancelled', async () => {
+    const controller = new AbortController();
+    const fetchMock = vi.fn()
+      .mockImplementationOnce(() => {
+        controller.abort();
+        return Promise.reject(controller.signal.reason);
+      })
+      .mockResolvedValueOnce(Response.json({ city: 'Delhi', aqi: 80 }));
+    vi.stubGlobal('fetch', fetchMock);
+
+    const { fetchAqiData } = await import('../api/fetchAqi');
+    await expect(fetchAqiData('Delhi', undefined, controller.signal)).rejects.toMatchObject({ name: 'AbortError' });
+    await expect(fetchAqiData('Delhi')).resolves.toMatchObject({ isDemo: false, reading: { aqi: 80 } });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
 });

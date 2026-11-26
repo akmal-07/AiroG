@@ -16,7 +16,7 @@ To quickly evaluate AiroG's real-time capabilities across varied demographic vul
 | :-: | :--- | :--- | :--- |
 | **1** | **Vulnerable Family in Severe Winter Smog**<br>• City: `Delhi` (or click *Delhi* quick-pill) | • **Children:** 2<br>• **Elders:** 1<br>• **Asthma:** ✅ Yes<br>• **Air Purifier:** ❌ No | • **Prominent Telemetry:** Hero card displays live CPCB AQI readout (`Live: OpenWeatherMap · CPCB NAQI` or demo badge) with local timestamp (`Updated ... IST`).<br>• **Diurnal Inversion Window:** Identifies the daytime smog break (e.g., ~1:00 PM – 4:00 PM) vs. severe evening inversion (~8:00 PM peak).<br>• **AI-Tailored Plan:** Gemini drafts high-protection protocols (school commute precautions, wet mopping, clean-room isolation).<br>• **Dynamic Exposure Score:** Elevated vulnerability score highlights urgent risk with traceable, deterministic rule explanations. |
 | **2** | **Working Commuter with Mechanical Filtration**<br>• City: `Mumbai` or `Bengaluru` | • **Children:** 0<br>• **Elders:** 0<br>• **Asthma:** ❌ No<br>• **Air Purifier:** ✅ Yes | • **Coastal / Plateau Dynamics:** Lower baseline AQI with vehicular rush-hour smog spikes.<br>• **Purifier-Optimized Action Items:** HEPA runtime schedules, window seal timings before evening rush hour, and N95 commuter guidance.<br>• **Immediate Exposure Drop:** Real-time score decreases reflecting mechanical indoor particulate capture. |
-| **3** | **Tier-2 / Tier-3 Regional Search**<br>• City: `Tirupati, Andhra Pradesh` (type `Tirupati` in autocomplete) | • **Children:** 1<br>• **Elders:** 0<br>• **Asthma:** ❌ No<br>• **Air Purifier:** ❌ No | • **Accessible Autocomplete:** Geocoding suggestions dropdown with live screen reader count feedback (`... suggestions available`).<br>• **Direct Coordinate Resolution:** Serverless geocoding retrieves coordinates with zero client-side secret exposure.<br>• **Balanced Action Plan:** Synthesizes outdoor playtime inside the lowest-AQI stretch with transparent impact indicators (`"Comfort, not exposure"` vs `"High Impact"`). |
+| **3** | **Tier-2 / Tier-3 Regional Search**<br>• City: `Tirupati, Andhra Pradesh` (type `Tirupati` in autocomplete) | • **Children:** 1<br>• **Elders:** 0<br>• **Asthma:** ❌ No<br>• **Air Purifier:** ❌ No | • **Accessible Autocomplete:** Geocoding suggestions dropdown with keyboard navigation and active option semantics.<br>• **Direct Coordinate Resolution:** Serverless geocoding retrieves coordinates with zero client-side secret exposure.<br>• **Balanced Action Plan:** Synthesizes outdoor playtime inside the lowest-AQI stretch with transparent impact indicators (`"Comfort, not exposure"` vs `"High Impact"`). |
 
 ---
 
@@ -91,12 +91,12 @@ For Delhi ($PM_{2.5} = 135.3\,\mu\text{g/m}^3, PM_{10} = 275.0\,\mu\text{g/m}^3$
 Rather than presenting a static single number, AiroG analyzes 24-hour hourly forecast curves deterministically:
 - **Best Window:** Identifies the lowest-AQI contiguous stretch of 2+ hours (e.g., *2:00 PM – 4:00 PM* during the afternoon thermal dip).
 - **Peak Smog:** Identifies the nocturnal inversion spike (e.g., *Around 8:00 PM* at 368 AQI).
-- Outdoor plan routines are programmatically anchored to this window.
+- The Gemini prompt and the local fallback use this window when suggesting outdoor routines.
 
 ### C. Gemini 3.5 Flash-Lite + Zod Validation + Rule-Based Fallback
-- Gemini 3.5 Flash-Lite generates 5 to 8 practical action items across three categories: `routines`, `indoor hacks`, and `greener alternatives`.
+- The prompt asks Gemini 3.5 Flash-Lite for five actions across three categories: `routines`, `indoor hacks`, and `greener alternatives`.
 - **Strict plain-words constraint:** The AI prompt forbids percentages or invented statistics.
-- **Validation:** Responses are validated through strict Zod schemas (`PlanResponseSchema`). If the provider returns invalid JSON, the client retries once.
+- **Validation:** Responses are validated through strict Zod schemas (`PlanResponseSchema`). The server retries transient provider failures. The client retries once when an HTTP 200 response contains invalid plan data.
 - **Deterministic Rule Fallback:** If the API key is unconfigured, network fails, or validation fails twice, the system falls back seamlessly to a local deterministic rule engine (`generateRuleBasedPlan`) labeled `"standard plan"`. Unvalidated AI output is never rendered.
 
 ### D. Deterministic 0–100 Exposure & Impact Model
@@ -118,8 +118,15 @@ AiroG/
 ├── package.json
 ├── tsconfig.json                    # includes "@/*": ["src/*"] path alias
 ├── vite.config.ts                   # includes "@" resolve alias
+├── shared/
+│   ├── cpcbAqi.ts                   # Shared CPCB breakpoints and interpolation
+│   └── suggestion.ts                # Shared suggestion and coordinate types
+├── scripts/check-bundle.mjs         # Enforces the raw entry byte limit
 ├── api/                             # Vercel serverless proxies (env secrets only)
 │   ├── _utils.ts                    # DRY CORS allowlisting, error responses, env & timeout guards
+│   ├── _aqiProvider.ts              # OpenWeather payload validation and mapping
+│   ├── _geminiPlan.ts               # Gemini provider requests and retries
+│   ├── _planValidation.ts           # Plan input and provider output validation
 │   ├── aqi.ts                       # OpenWeather geocode + current/forecast
 │   ├── suggest.ts                   # Geocoding autocomplete proxy
 │   └── plan.ts                      # Gemini 3.5 Flash-Lite strict JSON draft & runtime guards
@@ -133,7 +140,8 @@ AiroG/
     │   ├── App.tsx                  # Modular root shell (< 120 lines)
     │   ├── index.css
     │   └── hooks/
-    │       └── useAirQualityDashboard.ts # Dashboard state, sequence guard & AbortControllers
+    │       ├── dashboardRequests.ts # City and plan request lifecycle
+    │       └── useAirQualityDashboard.ts # React bindings
     ├── components/                  # Shared global layout components
     │   ├── Header.tsx
     │   ├── Footer.tsx
@@ -142,8 +150,9 @@ AiroG/
     │   ├── aqi/                     # CPCB calculation & real-time monitoring
     │   │   ├── api/fetchAqi.ts      # 5-minute session cache + OpenWeather proxy
     │   │   ├── components/          # AqiBadge, AqiLegend, AqiHeroCard, CitySearchBar, AqiStatusBanner, CitySearchAutocomplete
+    │   │   ├── hooks/useCitySuggestions.ts # Debounced and cancellable autocomplete
     │   │   ├── data/demo.ts         # 10-city curated Indian fallback dataset
-    │   │   ├── utils/aqi.ts         # Deterministic CPCB NAQI math
+    │   │   ├── utils/aqi.ts         # CPCB band metadata and shared math exports
     │   │   ├── utils/forecastWindow.ts # Diurnal best window & peak smog detection
     │   │   ├── __tests__/           # CPCB unit tests
     │   │   └── index.ts             # Public feature export barrel
@@ -151,13 +160,14 @@ AiroG/
     │   │   ├── components/          # HouseholdForm (steppers & toggles)
     │   │   └── utils/storage.ts     # Versioned localStorage ('airog_v1')
     │   ├── plan/                    # AI plan generation & deterministic impact
-    │   │   ├── api/plan.ts          # Gemini fetch, Zod schemas & rule fallback
+    │   │   ├── api/plan.ts          # Plan fetch, validation, and cache
+    │   │   ├── api/ruleBasedPlan.ts # Lazy local fallback
     │   │   ├── components/          # PlanSection, PlanCard, ImpactBar
-    │   │   ├── utils/impact.ts      # 0–100 exposure score & rule traces
+    │   │   ├── utils/impact.ts      # Exposure score and plan enrichment
+    │   │   ├── utils/impactRules.ts # Ordered matching and rule explanations
     │   │   └── __tests__/           # Plan & impact unit tests
     │   └── theme/                   # Theme toggle & dark mode persistence
-    │       ├── components/ThemeToggle.tsx
-    │       └── hooks/useTheme.ts
+    │       └── useTheme.ts
     ├── types/                       # Shared domain TypeScript declarations
     │   └── index.ts
     └── main.tsx                     # React entry point
@@ -174,22 +184,27 @@ To achieve a 95+ Efficiency rating, AiroG employs aggressive code splitting and 
 
 | Metric | Before Optimization | After Optimization | Improvement |
 | :--- | :--- | :--- | :--- |
-| **Initial Critical JS (`index-*.js`)** | **279.98 kB** (84.81 kB gzip) | **183.04 kB** (57.74 kB gzip) | **-96.94 kB (-34.6%) reduction (under 183.5 kB)** |
-| **Lazy Plan Engine (`plan-*.js`)** | *bundled in main* | **87.46 kB** (26.09 kB gzip) | Loaded dynamically on calculation |
-| **Lazy Household Form (`HouseholdForm-*.js`)** | *bundled in main* | **9.25 kB** (1.69 kB gzip) | Code-split below the fold |
-| **Lazy Plan UI (`PlanSection-*.js`)** | *bundled in main* | **14.86 kB** (4.48 kB gzip) | Code-split below the fold |
+| **Initial Critical JS (`index-*.js`)** | **279.98 kB** (84.81 kB gzip) | **179.44 kB** (57.20 kB gzip) | **-100.54 kB (-35.9%) reduction (under 183.5 kB)** |
+| **Lazy Plan Engine (`plan-*.js`)** | *bundled in main* | **84.60 kB** (24.93 kB gzip) | Loaded dynamically on calculation |
+| **Lazy Household Form (`HouseholdForm-*.js`)** | *bundled in main* | **3.73 kB** (1.40 kB gzip) | Code-split below the fold |
+| **Lazy Plan UI (`PlanSection-*.js`)** | *bundled in main* | **14.86 kB** (4.54 kB gzip) | Code-split below the fold |
 | **Lazy AQI Legend (`AqiLegend-*.js`)** | *bundled in main* | **2.27 kB** (0.93 kB gzip) | Code-split below the fold |
-| **CSS Bundle (`index-*.css`)** | 22.25 kB (4.74 kB gzip) | **29.24 kB** (5.87 kB gzip) | Purged utility CSS + Apple themes |
+| **CSS Bundle (`index-*.css`)** | 22.25 kB (4.74 kB gzip) | **29.29 kB** (5.90 kB gzip) | Purged utility CSS + Apple themes |
+| **Demo data (`demo-*.js`)** | — | **4.67 kB** (1.20 kB gzip) | AQI fallback |
+| **Impact rules (`impact-*.js`)** | — | **10.20 kB** (3.90 kB gzip) | Plan enrichment |
+| **Rule fallback (`ruleBasedPlan-*.js`)** | — | **3.89 kB** (1.81 kB gzip) | Local plan fallback |
 | **Session Cache** | None | 5-minute in-memory cache | Prevents duplicate city refetches |
+
+`npm run build` type-checks the client and API, builds with Vite, and enforces the **183,500-byte** raw entry limit through [scripts/check-bundle.mjs](scripts/check-bundle.mjs).
 
 ---
 
 ## 4. Accessibility & Security
 
-- **Accessibility (WCAG 2.1 AA compliant):**
+- **Accessibility features:**
   - **Skip Link:** Accessible `<a href="#main-content">` jump link for instant keyboard navigation.
   - **Persistent Screen Reader Announcements:** Dedicated `role="status" aria-live="polite" aria-atomic="true"` live region announcing state changes, city updates, and plan synthesis results.
-  - **Live Autocomplete Feedback:** Screen readers are immediately alerted of available search suggestion counts.
+  - **Autocomplete:** The combobox exposes its open state and active option. Search controls retain focus while a request runs.
   - **Sequential Heading Order:** Strict semantic progression (`h1` brand $\rightarrow$ `h2` sections $\rightarrow$ `h3` plan categories $\rightarrow$ `h4` action items).
   - **Busy State Indications:** `aria-busy` flags on the plan section during AI synthesis.
   - **Reduced Motion Support:** Global `@media (prefers-reduced-motion: reduce)` removes animations for vestibular-sensitive users.
@@ -251,7 +266,7 @@ cp .env.example .env
 # Start local development server
 npm run dev
 
-# Run Vitest unit test suite (85 tests across 9 files)
+# Run Vitest unit test suite (135 tests across 14 files)
 npm test
 
 # Run strict TypeScript type-checking across both src/ and api/
@@ -265,16 +280,26 @@ npm run build
 
 ## 8. Test Suite Summary
 
-The automated Vitest test suite (`npm test`) verifies **85 distinct requirements** across 9 test modules:
-- `api/__tests__/utils.test.ts` (10 tests): Hardened CORS allowlist, preview origin reflection, exact VERCEL_URL isolation, untrusted vercel subdomain rejection, `Vary: Origin`, method guards (405 + Allow), query sanitization, and environment variable safety.
-- `api/__tests__/aqi.test.ts` (12 tests): Serverless AQI endpoint, preflight OPTIONS, city sanitization, direct lat/lon bypass, and error propagation.
-- `api/__tests__/suggest.test.ts` (10 tests): Geocoding autocomplete, short query suppression, rate limit edge caching, and fallback Indian locations.
-- `api/__tests__/plan.test.ts` (12 tests): Gemini 3.5 Flash-Lite serverless handler, minimal thinking level, maxOutputTokens: 1024, payload size limits, category validation, malformed household/window/peak validation, upstream retry on 503, and fallback synthesis.
-- `src/features/aqi/__tests__/aqi.test.ts` (17 tests): CPCB breakpoints, boundary edge cases (PM2.5 = 30, 60, 90, 120, 250, 380; PM10 = 50, 100, 250, 350, 430, 510), Delhi AQI 312 Very Poor verification, dominant pollutant evaluation, 6-band color-text pairing, 2-hour best window detection, peak smog hour detection, coordinate handling, suggestion label prefix matching, shouldFetchSuggestions typing guards, sequence concurrency check, and conservative live fallback.
-- `src/features/aqi/__tests__/cache.test.ts` (4 tests): In-memory 5-minute session caching and normalized city key deduplication.
-- `src/features/plan/__tests__/plan.test.ts` (10 tests): Deterministic fallback generation for vulnerable households, outdoor window scheduling, child/asthma protections, Zod schema validation, category casing normalization, fallback ID generation, in-memory 5-minute plan caching, and plain-words impact rules.
-- `src/features/plan/__tests__/impact.test.ts` (5 tests): Exposure score idempotency ($f(x) = f(x)$), transparent rule traces, `"Comfort, not exposure"` fallback, one-sentence headline generation, and methodology disclosure.
-- `src/components/__tests__/ErrorBoundary.test.ts` (5 tests): Class error boundaries, state derivation, graceful fallback UI, and manual retry handlers.
+Vitest reports **135 passing tests across 14 files**.
+
+| Vitest file | Tests | Coverage |
+| :--- | ---: | :--- |
+| `api/__tests__/aqi.test.ts` | 12 | AQI endpoint, geocoding, direct coordinates, and upstream errors |
+| `api/__tests__/plan.test.ts` | 12 | Gemini configuration, validation, and upstream retries |
+| `api/__tests__/suggest.test.ts` | 10 | Geocoding, caching, and fallback locations |
+| `api/__tests__/utils.test.ts` | 10 | CORS, method handling, query sanitization, and environment variables |
+| `api/__tests__/validation.test.ts` | 11 | UTF-8 body limits, invalid provider data, and error redaction |
+| `src/app/hooks/__tests__/dashboardRequests.test.ts` | 7 | Request races, cancellation, debounce, and retry |
+| `src/components/__tests__/DashboardSemantics.test.tsx` | 4 | Native theme radios, heading levels, and live status |
+| `src/components/__tests__/ErrorBoundary.test.ts` | 5 | Error boundaries and manual retry |
+| `src/features/aqi/__tests__/AqiHeroCard.test.tsx` | 6 | IST formatting, pollutant readings, and forecast states |
+| `src/features/aqi/__tests__/CitySearchBar.test.tsx` | 6 | Combobox keyboard behavior, stale suggestions, and validation semantics |
+| `src/features/aqi/__tests__/aqi.test.ts` | 18 | CPCB breakpoints, fractional interpolation, forecast windows, and search helpers |
+| `src/features/aqi/__tests__/cache.test.ts` | 5 | Cache lifecycle and cancellation |
+| `src/features/plan/__tests__/impact.test.ts` | 19 | Impact rules, distinct explanations, and score boundaries |
+| `src/features/plan/__tests__/plan.test.ts` | 10 | Plan validation, caching, and deterministic fallback |
+| **Total** | **135** | **14 files** |
+
 
 ---
 

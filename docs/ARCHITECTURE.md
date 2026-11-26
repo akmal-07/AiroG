@@ -105,16 +105,18 @@ Where:
 - $I_{\text{hi}}$: AQI sub-index corresponding to $B_{\text{hi}}$
 - $I_{\text{lo}}$: AQI sub-index corresponding to $B_{\text{lo}}$
 
-### B. Official CPCB Breakpoints Table
+### B. CPCB Breakpoints Used by AiroG
+
+Fractional concentrations between bands are interpolated between adjacent endpoints. Concentrations above the final endpoint are capped at AQI 500.
 
 | Category | AQI Range ($I_{\text{lo}} - I_{\text{hi}}$) | PM2.5 ($\mu\text{g/m}^3$) | PM10 ($\mu\text{g/m}^3$) | Hex Color | Theme Class |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| **Good** | 0 – 50 | 0.0 – 30.0 | 0.0 – 50.0 | `#16a34a` | `bg-emerald-50 text-emerald-800` |
-| **Satisfactory** | 51 – 100 | 30.1 – 60.0 | 50.1 – 100.0 | `#65a30d` | `bg-lime-50 text-lime-800` |
-| **Moderate** | 101 – 200 | 60.1 – 90.0 | 100.1 – 250.0 | `#ca8a04` | `bg-amber-50 text-amber-800` |
-| **Poor** | 201 – 300 | 90.1 – 120.0 | 250.1 – 350.0 | `#ea580c` | `bg-orange-50 text-orange-800` |
-| **Very Poor** | 301 – 400 | 120.1 – 250.0 | 350.1 – 430.0 | `#dc2626` | `bg-rose-50 text-rose-800` |
-| **Severe** | 401 – 500 | 250.1+ | 430.1+ | `#7f1d1d` | `bg-red-950 text-red-100` |
+| **Good** | 0 – 50 | 0.0 – 30.0 | 0.0 – 50.0 | `#00b050` | `bg-emerald-50 text-emerald-900` |
+| **Satisfactory** | 51 – 100 | 31 – 60 | 51 – 100 | `#92d050` | `bg-lime-50 text-lime-950` |
+| **Moderate** | 101 – 200 | 61 – 90 | 101 – 250 | `#eab308` | `bg-amber-50 text-amber-950` |
+| **Poor** | 201 – 300 | 91 – 120 | 251 – 350 | `#ff9900` | `bg-orange-50 text-orange-950` |
+| **Very Poor** | 301 – 400 | 121 – 250 | 351 – 430 | `#ff0000` | `bg-rose-50 text-rose-950` |
+| **Severe** | 401 – 500 | 251 – 380 | 431 – 510 | `#c00000` | `bg-red-100 text-red-950` |
 
 ### C. Overall AQI Selection
 Following CPCB guidelines, the overall AQI is governed by the maximum sub-index among primary particulate drivers:
@@ -123,8 +125,8 @@ $$\text{Overall AQI} = \max\Big(\text{SubIndex}(PM_{2.5}), \text{SubIndex}(PM_{1
 
 *Example (Delhi winter benchmark):*  
 With $PM_{2.5} = 135.3\,\mu\text{g/m}^3$ and $PM_{10} = 275.0\,\mu\text{g/m}^3$:
-- $PM_{2.5}$ falls in $[120.1, 250.0]$: $\text{SubIndex} = \frac{400 - 301}{250 - 120.1} \times (135.3 - 120.1) + 301 \approx 312$
-- $PM_{10}$ falls in $[250.1, 350.0]$: $\text{SubIndex} = \frac{300 - 201}{350 - 250.1} \times (275.0 - 250.1) + 201 \approx 225$
+- $PM_{2.5}$ falls in $[121, 250.0]$: $\text{SubIndex} = \frac{400 - 301}{250 - 121} \times (135.3 - 121) + 301 \approx 312$
+- $PM_{10}$ falls in $[251, 350.0]$: $\text{SubIndex} = \frac{300 - 201}{350 - 251} \times (275.0 - 251) + 201 \approx 225$
 - $\max(312, 225) = 312$ $\rightarrow$ **Very Poor** category.
 
 ---
@@ -133,15 +135,15 @@ With $PM_{2.5} = 135.3\,\mu\text{g/m}^3$ and $PM_{10} = 275.0\,\mu\text{g/m}^3$:
 
 Urban winter smog exhibits strong diurnal patterns driven by thermal inversions: surface cooling traps emissions during early morning and late evening, while mid-day solar heating causes mixing and temporary ventilation.
 
-AiroG’s `detectOutdoorWindow` utility analyzes the 24-hour forecast curve deterministically:
+AiroG’s `findBestOutdoorWindow` utility analyzes the 24-hour forecast curve deterministically:
 1. **Best Window Detection:**
-   - Evaluates all contiguous rolling windows of length $\ge 2$ hours.
+   - Evaluates pairs of consecutive forecast entries.
    - Calculates the average AQI across each window.
    - Selects the slice with the minimum average AQI (typically early afternoon, e.g., *2:00 PM – 4:00 PM*).
 2. **Peak Smog Hour:**
    - Scans the vector for the global maximum AQI point (typically late evening, e.g., *Around 8:00 PM*).
 3. **Plan Anchoring:**
-   - Any outdoor activity in the generated action plan is programmatically injected with the identified window text, preventing vulnerable individuals from venturing out during peak hours.
+   - The Gemini prompt asks the model to use the identified window for outdoor activities. The local fallback uses the same forecast inputs.
 
 ---
 
@@ -152,24 +154,11 @@ To protect users from synthetic or misleading "percentage reductions," AiroG use
 ### A. Daily Exposure Score ($0 \le S \le 100$)
 The daily exposure score represents the net atmospheric and demographic exposure burden for the household:
 
-$$S = \text{clamp}\Big(B_{\text{env}} + \sum V_{\text{household}} - \sum M_{\text{actions}},\, 0,\, 100\Big)$$
+$$S = \text{clamp}(B_{\text{env}} + V - \min(M, 35), 5, 100)$$
 
-1. **Environmental Base ($B_{\text{env}} \le 60$):**
-   - Good: $10$
-   - Satisfactory: $20$
-   - Moderate: $35$
-   - Poor: $45$
-   - Very Poor: $55$
-   - Severe: $60$
-2. **Vulnerability Modifiers ($\sum V \le 34$):**
-   - Asthmatic present: $+14$
-   - Children present: $+10$
-   - Elders present: $+10$
-3. **Mitigation Credits ($\sum M \le 35$):**
-   - HEPA Air Purifier in use: $-14$
-   - Shifting outdoor chores to best window: $-8$
-   - Wearing N95 particulate mask: $-8$
-   - Wet-mopping dust suppression: $-5$
+1. **Environmental base:** Clamp AQI to 0–500, scale it to 0–60, and round.
+2. **Vulnerability:** Add 4 for adults present, 8 for children present, 8 for elders present, and 14 for asthma.
+3. **Mitigation:** Add 12 credits for a purifier, 4 per High impact action, and 2 per Medium impact action. Low and Comfort contribute zero.
 
 *Property:* **Strict Idempotency** — $S(a, h, p) = S(a, h, p)$. Repeating calculation with identical state produces identical output.
 
@@ -177,37 +166,39 @@ $$S = \text{clamp}\Big(B_{\text{env}} + \sum V_{\text{household}} - \sum M_{\tex
 Each action item is categorized into one of four deterministic tiers:
 - **High:** Critical physical barrier to fine particulates (HEPA purifiers in Very Poor air, shifting routines from peak smog to best window).
 - **Medium:** Secondary particle reduction (wet mopping, sealing drafty doors, transit shift).
-- **Low:** Marginal particulate impact (dietary hydration, localized fan positioning).
+- **Low:** A supported tier with zero mitigation points.
 - **Comfort:** Non-exposure wellness advice. Formatted honestly as `"Comfort, not exposure."`
 
 ---
 
 ## 6. Bundle Optimization & Code Splitting Architecture
 
-AiroG satisfies strict performance budgets ($\le 183.5$ kB initial critical JS) while retaining runtime Zod schema validation:
+`npm run build` type-checks the client and API, runs Vite, and enforces the **183,500-byte** raw JS entry limit with [scripts/check-bundle.mjs](../scripts/check-bundle.mjs). The build retains runtime Zod validation in a deferred chunk.
 
 ```
 [ initial page load ]
-   ├── index-*.js (183.04 kB / 57.74 kB gzip)
+   ├── index-*.js (179.44 kB / 57.20 kB gzip)
    │     ├── React 18 & ReactDOM
    │     ├── AqiHeroCard, CitySearchBar, AqiStatusBanner, Header, Footer
    │     ├── ErrorBoundary & useAirQualityDashboard
    │     └── CPCB NAQI math & window detection
    │
 [ deferred code-split chunks ]
-   ├── HouseholdForm-*.js (9.25 kB / 1.69 kB gzip)
+   ├── HouseholdForm-*.js (3.73 kB / 1.40 kB gzip)
    │     └── React.lazy loaded household demographic form
    │
-   ├── PlanSection-*.js (14.86 kB / 4.48 kB gzip)
+   ├── PlanSection-*.js (14.86 kB / 4.54 kB gzip)
    │     └── React.lazy loaded below-the-fold plan UI
    │
    ├── AqiLegend-*.js (2.27 kB / 0.93 kB gzip)
    │     └── React.lazy loaded CPCB scale reference table
    │
-   └── plan-*.js (87.46 kB / 26.09 kB gzip)
+   ├── plan-*.js (84.60 kB / 24.93 kB gzip)
          ├── Zod runtime library
-         ├── Gemini fetch & retry logic
-         └── Deterministic rule fallback engine
+         └── Plan fetching, validation, and caching
+   ├── ruleBasedPlan-*.js (3.89 kB / 1.81 kB gzip)
+   ├── demo-*.js (4.67 kB / 1.20 kB gzip)
+   └── impact-*.js (10.20 kB / 3.90 kB gzip)
 ```
 
 ### Key Invariants:
@@ -223,4 +214,14 @@ AiroG satisfies strict performance budgets ($\le 183.5$ kB initial critical JS) 
 1. **Hardened CORS Without Wildcards:** API endpoints (`api/aqi.ts`, `api/suggest.ts`, `api/plan.ts`) implement strict origin allowlisting (`https://airog.vercel.app`, exact preview deployment origin `https://${process.env.VERCEL_URL}`, and `localhost:5173`/`localhost:3000` in development) with `Vary: Origin`, preventing wildcard reflection.
 2. **Zero Secret Leakage:** Neither `GEMINI_API_KEY` nor `OPENWEATHER_API_KEY` is ever bundled in client code. All external requests route through serverless edge functions (`api/aqi.ts`, `api/plan.ts`).
 3. **Input Sanitization:** User city inputs are sanitized against regex `/[^\w\s,.-]/gi` and clamped to 60 characters. Household demographics are bounded between 0 and 20.
-4. **Local Storage Privacy:** Household demographic counts and toggles are stored exclusively on the user’s device under `localStorage['airog_v1']`. Zero personal data is transmitted to external telemetry or third-party trackers.
+4. **Local Storage Privacy:** Household demographic counts and toggles are persisted on the user’s device under `localStorage['airog_v1']`. Household settings are also sent to the plan endpoint and included in the Gemini prompt when generating a plan.
+
+
+## 8. Module Boundaries & Verification
+
+- `shared/cpcbAqi.ts` supplies breakpoint interpolation to both the browser and API. `shared/suggestion.ts` defines suggestion and coordinate types used at both ends.
+- `api/_aqiProvider.ts` validates and maps OpenWeather payloads. `api/_geminiPlan.ts` handles Gemini requests and transient retries, while `api/_planValidation.ts` validates inputs and provider output.
+- `src/app/hooks/dashboardRequests.ts` coordinates independent city and plan requests, cancellation, and household updates. `src/features/aqi/hooks/useCitySuggestions.ts` debounces autocomplete requests and invalidates dismissed results.
+- `src/features/plan/api/ruleBasedPlan.ts` loads on plan fallback. `src/features/plan/utils/impactRules.ts` matches actions and provides rule explanations used by impact scoring.
+
+Vitest reports **135 passing tests across 14 files**. See the [per-file breakdown](../README.md#8-test-suite-summary).

@@ -162,28 +162,60 @@ export async function fetchWithTimeout(
   return fetch(url, { ...init, signal });
 }
 
-/**
- * Reads and parses a JSON body from an incoming HTTP request stream with size limits.
- */
-export async function readJsonBody<T>(
-  req: ApiRequest,
-  maxBytes: number = MAX_PAYLOAD_SIZE
-): Promise<T> {
+export class JsonBodyError extends Error {
+  constructor(readonly status: 400 | 413, message: string) {
+    super(message);
+  }
+}
+
+/** Buffers at most maxBytes of UTF-8 and parses the complete body once. */
+export async function readJsonBody(req: ApiRequest, maxBytes = MAX_PAYLOAD_SIZE): Promise<unknown> {
   return new Promise((resolve, reject) => {
-    let raw = '';
-    req.on('data', (chunk: Buffer | string) => {
-      raw += chunk;
-      if (raw.length > maxBytes) {
-        reject(new Error('Request payload too large'));
+    const chunks: Buffer[] = [];
+    let bytes = 0;
+    let overLimit = false;
+
+    function cleanup() {
+      req.off('data', onData);
+      req.off('end', onEnd);
+      req.off('error', onError);
+    }
+
+    function onError(error: unknown) {
+      cleanup();
+      reject(error);
+    }
+
+    function onData(chunk: Buffer | string) {
+      bytes += typeof chunk === 'string' ? Buffer.byteLength(chunk, 'utf8') : chunk.length;
+      if (bytes > maxBytes) {
+        req.off('data', onData);
+        chunks.length = 0;
+        overLimit = true;
+        reject(new JsonBodyError(413, 'Request payload too large.'));
+        return;
       }
-    });
-    req.on('end', () => {
+      chunks.push(typeof chunk === 'string' ? Buffer.from(chunk, 'utf8') : chunk);
+    }
+
+    function onEnd() {
+      cleanup();
+      if (overLimit) return;
+      const buffer = Buffer.concat(chunks, bytes);
       try {
-        resolve(JSON.parse(raw) as T);
-      } catch (err) {
-        reject(err);
+        const text = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(buffer);
+        const body: unknown = JSON.parse(text);
+        resolve(body);
+      } catch (error) {
+        if (error instanceof SyntaxError || error instanceof TypeError) {
+          reject(new JsonBodyError(400, 'Malformed JSON request body.'));
+        }
+        else reject(error);
       }
-    });
-    req.on('error', (err) => reject(err));
+    }
+
+    req.on('data', onData);
+    req.once('end', onEnd);
+    req.once('error', onError);
   });
 }

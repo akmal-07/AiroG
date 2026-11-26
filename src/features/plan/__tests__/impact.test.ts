@@ -5,6 +5,11 @@ import {
   generateDayHeadline,
   generateDaySummary,
   METHOD_LINE,
+  enrichDayPlan,
+  EXPOSURE_SCORE_FLOOR,
+  MITIGATION_CAP,
+  MITIGATION_WEIGHTS,
+  RISK_THRESHOLDS,
 } from '../utils/impact';
 import type { Household, PlanItem } from '@/types';
 
@@ -124,5 +129,63 @@ describe('Deterministic Impact Model', () => {
     const summary = generateDaySummary(312, 'Very Poor', mockHousehold, sampleItems);
     expect(summary.methodLine).toBe(METHOD_LINE);
     expect(summary.methodLine).toBe('Impact is estimated from the AQI band and your household — not measured.');
+  });
+});
+
+const household: Household = { adults: 0, children: 0, elders: 0, hasAsthma: false, hasPurifier: false };
+const item = (title: string, detail = 'Follow this action.'): PlanItem =>
+  ({ id: title, title, detail, impact: '', category: 'indoor hacks' });
+const examples = [
+  ['Strict Window Opening Schedule', 'Run the fan.', 'High', 'Timed window opening', 'lowest-AQI'],
+  ['Kitchen Ventilation', 'Open windows briefly.', 'Medium', 'Kitchen ventilation', 'during cooking'],
+  ['Exhaust Fan Usage During Cooking', 'Run the fan.', 'Medium', 'local exhaust', 'near the stove'],
+  ['Indoor Plants', 'Open windows briefly.', 'Comfort', 'Supportive wellness', 'Comfort'],
+] as const;
+
+describe('action-specific impact and score boundaries', () => {
+  it.each(examples)('matches the title %s with neutral or competing detail', (title, conflict, level, trace, copy) => {
+    const neutral = computeItemImpact(item(title), 'Very Poor', household);
+    expect(neutral).toMatchObject({ level, ruleTrace: expect.stringContaining(trace), line: expect.stringContaining(copy) });
+    expect(computeItemImpact(item(title, conflict), 'Very Poor', household)).toEqual(neutral);
+  });
+
+  it('keeps five rendered impact lines distinct even when two actions share a rule', () => {
+    const raw = [...examples.map(([title]) => item(title)), item('Houseplants')];
+    const reading = { city: 'Delhi', aqi: 310, category: 'Very Poor', updatedAt: '' } as const;
+    const bestWindow = { startHour: '2 pm', endHour: '3 pm', peakHour: '7 pm',
+      windowText: '2–3 pm', averageAqi: 200, peakAqi: 400, category: 'Moderate', peakCategory: 'Very Poor' } as const;
+    const plan = enrichDayPlan({
+      city: 'Delhi', date: '', aqi: 310, items: raw, isFallback: false, planType: 'ai-generated',
+    }, { reading, bestWindow, isDemo: false }, household);
+    expect(new Set(plan.items.map((action) => action.computedImpact?.line)).size).toBe(5);
+    expect(plan.items[4]?.computedImpact).toMatchObject({ level: 'Comfort', line: expect.stringContaining('Houseplants') });
+    expect(plan.summary?.exposureScore).toBe(computeDailyExposureScore(310, 'Very Poor', household, raw));
+  });
+
+  it('applies weights once and honors the floor and mitigation cap', () => {
+    const score = (aqi: number, actions: PlanItem[]) => computeDailyExposureScore(aqi, 'Very Poor', household, actions);
+    const high = item('Wear N95');
+    const medium = item('Kitchen Ventilation');
+    const comfort = item('Indoor Plants');
+    expect(EXPOSURE_SCORE_FLOOR).toBe(5);
+    expect(MITIGATION_CAP).toBe(35);
+    expect(MITIGATION_WEIGHTS).toMatchObject({ High: 4, Medium: 2, Comfort: 0 });
+    expect([score(500, [high]), score(500, [medium]), score(500, [comfort])]).toEqual([56, 58, 60]);
+    expect(score(500, Array.from({ length: 9 }, () => high))).toBe(25);
+    expect(score(500, Array.from({ length: 8 }, () => high))).toBe(28);
+    expect(score(0, [high])).toBe(5);
+    const computed = computeItemImpact(high, 'Very Poor', household);
+    expect(score(500, [{ ...high, computedImpact: computed }])).toBe(score(500, [high]));
+  });
+
+  it.each([
+    [24, 'Minimal'], [25, 'Moderate'], [44, 'Moderate'], [45, 'Elevated'],
+    [64, 'Elevated'], [65, 'High'], [79, 'High'], [80, 'Severe'],
+  ] as const)('maps exact exposure score %i to %s', (score, expected) => {
+    const vulnerable = { adults: 1, children: 1, elders: 1, hasAsthma: true, hasPurifier: false };
+    const profile = score <= 60 ? household : vulnerable;
+    const aqi = Math.round((score - (score <= 60 ? 0 : 34)) * 500 / 60);
+    expect(RISK_THRESHOLDS).toEqual({ Moderate: 25, Elevated: 45, High: 65, Severe: 80 });
+    expect(generateDaySummary(aqi, 'Very Poor', profile, [])).toMatchObject({ exposureScore: score, riskCategory: expected });
   });
 });

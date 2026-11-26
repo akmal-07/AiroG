@@ -13,6 +13,8 @@ export interface AqiHeroCardProps {
  */
 export const AqiHeroCard: React.FC<AqiHeroCardProps> = ({ aqiResult }) => {
   const { reading, bestWindow, isDemo } = aqiResult;
+  const hasForecast = reading.forecast?.length !== 0 && bestWindow.peakHour !== 'Unavailable';
+  const singleHour = hasForecast && bestWindow.startHour === bestWindow.endHour;
   const formattedTime = `${formatTimeLabel(reading.updatedAt)} IST`;
 
   return (
@@ -99,14 +101,18 @@ export const AqiHeroCard: React.FC<AqiHeroCardProps> = ({ aqiResult }) => {
         <div className="flex flex-col justify-between rounded-2xl border border-hairline bg-nested p-5 transition-all">
           <div className="flex items-center gap-1.5 text-xs font-semibold text-emerald-800 dark:text-emerald-300">
             <span className="h-2 w-2 rounded-full bg-emerald-600 shrink-0" aria-hidden="true" />
-            <span>Best Window Today</span>
+            <span>{singleHour ? 'Hourly Forecast' : 'Best Window Today'}</span>
           </div>
           <div className="my-3 text-lg font-semibold tracking-tight text-label-primary">
-            {bestWindow.windowText}
+            {hasForecast ? bestWindow.windowText : 'Forecast window unavailable'}
           </div>
-          <p className="text-xs text-label-secondary leading-relaxed">
-            Lowest-AQI stretch (~{bestWindow.averageAqi}{' '}AQI). Safer for errands.
-          </p>
+          {hasForecast && (
+            <p className="text-xs text-label-secondary leading-relaxed">
+              {singleHour
+                ? 'Only forecast reading (~' + bestWindow.averageAqi + ' AQI).'
+                : 'Lowest-AQI stretch (~' + bestWindow.averageAqi + ' AQI). Safer for errands.'}
+            </p>
+          )}
         </div>
 
         {/* Peak Smog Hour - Neutral Apple card with clean accent */}
@@ -116,11 +122,13 @@ export const AqiHeroCard: React.FC<AqiHeroCardProps> = ({ aqiResult }) => {
             <span>Peak Smog Hour</span>
           </div>
           <div className="my-3 text-lg font-semibold tracking-tight text-label-primary">
-            Around{' '}{bestWindow.peakHour}
+            {singleHour || !hasForecast ? 'Unavailable' : 'Around ' + bestWindow.peakHour}
           </div>
-          <p className="text-xs text-label-secondary leading-relaxed">
-            Highest pollution peak (~{bestWindow.peakAqi}{' '}AQI). Keep windows closed.
-          </p>
+          {hasForecast && !singleHour && (
+            <p className="text-xs text-label-secondary leading-relaxed">
+              Highest pollution peak (~{bestWindow.peakAqi} AQI). Keep windows closed.
+            </p>
+          )}
         </div>
       </div>
     </section>

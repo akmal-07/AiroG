@@ -12,77 +12,9 @@ import {
   CACHE_CONTROL_EDGE,
 } from './_utils.js';
 
-interface OpenWeatherGeo {
-  readonly name: string;
-  readonly lat: number;
-  readonly lon: number;
-  readonly country: string;
-}
+import { InvalidAqiResponse, parseGeocode, parsePollution, readProviderJson, validCoordinates } from './_aqiProvider.js';
 
-interface OpenWeatherPollutionItem {
-  readonly dt: number;
-  readonly components: {
-    readonly co: number;
-    readonly no?: number;
-    readonly no2: number;
-    readonly o3: number;
-    readonly so2: number;
-    readonly pm2_5: number;
-    readonly pm10: number;
-    readonly nh3?: number;
-  };
-}
-
-interface OpenWeatherPollutionResponse {
-  readonly list: readonly OpenWeatherPollutionItem[];
-}
-
-interface Breakpoint {
-  readonly bLo: number;
-  readonly bHi: number;
-  readonly iLo: number;
-  readonly iHi: number;
-}
-
-const PM25_BREAKPOINTS: readonly Breakpoint[] = [
-  { bLo: 0, bHi: 30, iLo: 0, iHi: 50 },
-  { bLo: 31, bHi: 60, iLo: 51, iHi: 100 },
-  { bLo: 61, bHi: 90, iLo: 101, iHi: 200 },
-  { bLo: 91, bHi: 120, iLo: 201, iHi: 300 },
-  { bLo: 121, bHi: 250, iLo: 301, iHi: 400 },
-  { bLo: 251, bHi: 380, iLo: 401, iHi: 500 },
-];
-
-const PM10_BREAKPOINTS: readonly Breakpoint[] = [
-  { bLo: 0, bHi: 50, iLo: 0, iHi: 50 },
-  { bLo: 51, bHi: 100, iLo: 51, iHi: 100 },
-  { bLo: 101, bHi: 250, iLo: 101, iHi: 200 },
-  { bLo: 251, bHi: 350, iLo: 201, iHi: 300 },
-  { bLo: 351, bHi: 430, iLo: 301, iHi: 400 },
-  { bLo: 431, bHi: 510, iLo: 401, iHi: 500 },
-];
-
-function calculateSubIndex(concentration: number, breakpoints: readonly Breakpoint[]): number {
-  if (concentration < 0 || !Number.isFinite(concentration)) return 0;
-  for (const bp of breakpoints) {
-    if (concentration >= bp.bLo && concentration <= bp.bHi) {
-      const slope = (bp.iHi - bp.iLo) / (bp.bHi - bp.bLo);
-      return Math.round(slope * (concentration - bp.bLo) + bp.iLo);
-    }
-  }
-  const last = breakpoints[breakpoints.length - 1];
-  if (last && concentration > last.bHi) {
-    const slope = (last.iHi - last.iLo) / (last.bHi - last.bLo);
-    return Math.min(500, Math.max(401, Math.round(slope * (concentration - last.bLo) + last.iLo)));
-  }
-  return 0;
-}
-
-function computeCpcbAqi(pm25?: number, pm10?: number): number {
-  const subPm25 = typeof pm25 === 'number' && Number.isFinite(pm25) ? calculateSubIndex(pm25, PM25_BREAKPOINTS) : 0;
-  const subPm10 = typeof pm10 === 'number' && Number.isFinite(pm10) ? calculateSubIndex(pm10, PM10_BREAKPOINTS) : 0;
-  return Math.max(subPm25, subPm10);
-}
+const FORECAST_HOURS = 24;
 
 /**
  * Serverless API handler: /api/aqi?city=<name>&lat=<lat>&lon=<lon>
@@ -124,9 +56,9 @@ export default async function handler(req: ApiRequest, res: ApiResponse): Promis
     let name = city;
 
     if (rawLat && rawLon) {
-      const parsedLat = parseFloat(rawLat);
-      const parsedLon = parseFloat(rawLon);
-      if (Number.isFinite(parsedLat) && Number.isFinite(parsedLon)) {
+      const parsedLat = Number(rawLat);
+      const parsedLon = Number(rawLon);
+      if (rawLat.trim() && rawLon.trim() && validCoordinates(parsedLat, parsedLon)) {
         lat = parsedLat;
         lon = parsedLon;
       }
@@ -144,15 +76,13 @@ export default async function handler(req: ApiRequest, res: ApiResponse): Promis
         return;
       }
 
-      const geoData = (await geoResponse.json()) as readonly OpenWeatherGeo[];
-      if (!geoData || geoData.length === 0 || !geoData[0]) {
-        sendError(res, 404, `City "${city}" not found.`);
+      const location = parseGeocode(await readProviderJson(geoResponse));
+      if (!location) {
+        sendError(res, 404, 'City "' + city + '" not found.');
         return;
       }
 
-      lat = geoData[0].lat;
-      lon = geoData[0].lon;
-      name = geoData[0].name;
+      ({ lat, lon, name } = location);
     }
 
     // 2. Fetch current pollution and forecast in parallel
@@ -169,50 +99,34 @@ export default async function handler(req: ApiRequest, res: ApiResponse): Promis
       return;
     }
 
-    const currentData = (await currentRes.json()) as OpenWeatherPollutionResponse;
-    const forecastData = (await forecastRes.json()) as OpenWeatherPollutionResponse;
+    const [currentData, forecastData] = await Promise.all([
+      readProviderJson(currentRes),
+      readProviderJson(forecastRes),
+    ]);
 
-    const currentItem = currentData.list[0];
-    if (!currentItem) {
-      sendError(res, 502, 'Empty air pollution reading returned from provider.');
+    const [currentItem] = parsePollution(currentData, 1);
+    const forecast = parsePollution(forecastData, FORECAST_HOURS).map(({ time, aqi, pm25, pm10 }) =>
+      ({ time, aqi, pm25, pm10 })
+    );
+    if (!currentItem || forecast.length === 0) {
+      sendError(res, 502, 'Empty air pollution reading or forecast returned from provider.');
       return;
     }
-
-    const c = currentItem.components;
-    const computedAqi = computeCpcbAqi(c.pm2_5, c.pm10);
-
-    // Format forecast (next 24 entries)
-    const forecast = (forecastData.list || []).slice(0, 24).map((f) => ({
-      time: new Date(f.dt * 1000).toISOString(),
-      aqi: computeCpcbAqi(f.components.pm2_5, f.components.pm10),
-      pm25: f.components.pm2_5,
-      pm10: f.components.pm10,
-    }));
+    const { time: updatedAt, ...reading } = currentItem;
 
     sendJson(
       res,
       200,
-      {
-        city: name,
-        aqi: computedAqi,
-        pm25: c.pm2_5,
-        pm10: c.pm10,
-        no2: c.no2,
-        o3: c.o3,
-        co: c.co,
-        so2: c.so2,
-        updatedAt: new Date(currentItem.dt * 1000).toISOString(),
-        forecast,
-      },
+      { city: name, ...reading, updatedAt, forecast },
       CACHE_CONTROL_EDGE
     );
-  } catch (err: unknown) {
-    const isTimeout = err instanceof Error && (err.name === 'TimeoutError' || err.name === 'AbortError');
-    const message = isTimeout
-      ? 'Upstream pollution provider timed out.'
-      : err instanceof Error
-      ? err.message
-      : 'Internal Server Error';
-    sendError(res, isTimeout ? 504 : 500, message);
+  } catch (error) {
+    if (error instanceof InvalidAqiResponse) {
+      sendError(res, 502, 'Invalid response returned by pollution provider.');
+    } else if (error instanceof Error && (error.name === 'TimeoutError' || error.name === 'AbortError')) {
+      sendError(res, 504, 'Upstream pollution provider timed out.');
+    } else {
+      sendError(res, 500, 'Internal Server Error');
+    }
   }
 }

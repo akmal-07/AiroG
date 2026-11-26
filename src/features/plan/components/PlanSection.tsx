@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useRef } from 'react';
 import type { AqiFetchResult, DayImpactSummary, DayPlan, PlanCategory } from '@/types';
 import { ImpactBar } from './ImpactBar';
 import { PlanCard } from './PlanCard';
@@ -40,6 +40,7 @@ export const PlanSectionComponent: React.FC<PlanSectionProps> = ({
   planError,
   onRetryPlan,
 }) => {
+  const heading = useRef<HTMLHeadingElement>(null);
   return (
     <section
       aria-labelledby="plan-section-heading"
@@ -49,7 +50,7 @@ export const PlanSectionComponent: React.FC<PlanSectionProps> = ({
       <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between border-b border-hairline pb-5">
         <div>
           <div className="flex items-center gap-2.5">
-            <h2 id="plan-section-heading" className="text-xl sm:text-2xl font-semibold tracking-tight text-label-primary">
+            <h2 ref={heading} tabIndex={-1} id="plan-section-heading" className="text-xl sm:text-2xl font-semibold tracking-tight text-label-primary">
               Today's Low-Emission Day Plan
             </h2>
             {plan && (
@@ -70,7 +71,7 @@ export const PlanSectionComponent: React.FC<PlanSectionProps> = ({
         </div>
 
         {loadingPlan && (
-          <div className="flex items-center gap-2 text-xs font-medium text-accent-blue" role="status">
+          <div className="flex items-center gap-2 text-xs font-medium text-accent-blue">
             <svg className="h-4 w-4 animate-spin text-accent-blue" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
               <circle cx="12" cy="12" r="10" strokeDasharray="32" strokeLinecap="round" />
             </svg>
@@ -86,7 +87,10 @@ export const PlanSectionComponent: React.FC<PlanSectionProps> = ({
             <p className="text-xs font-medium text-rose-800 dark:text-rose-300">{planError}</p>
             <button
               type="button"
-              onClick={onRetryPlan}
+              onClick={() => {
+                heading.current?.focus();
+                onRetryPlan();
+              }}
               className="rounded-full bg-elevated px-3 py-1 text-xs font-semibold text-rose-800 dark:text-rose-300 ring-1 ring-rose-300 dark:ring-rose-800 hover:bg-nested transition focus-visible:outline-accent-blue"
             >
               Retry Plan

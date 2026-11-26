@@ -111,7 +111,7 @@ export function findBestOutdoorWindow(forecast: readonly ForecastHour[]): Outdoo
 }
 ```
 
-When Gemini drafts the daily routine, any outdoor errand (groceries, commuting, pet walking) is **programmatically anchored** into this window:
+The Gemini prompt asks the model to schedule outdoor errands inside the calculated window, for example:
 > *“Schedule essential errands strictly between 2:00 PM – 4:00 PM when particulate levels dip to ~235 AQI.”*
 
 ---
@@ -124,11 +124,11 @@ AiroG uses a 3-tier safety net:
 1. **Zod Schema Gate:**
    ```typescript
    export const PlanResponseSchema = z.object({
-     items: z.array(PlanItemSchema).min(5).max(8),
+     items: z.array(PlanItemSchema).min(1, 'Must provide at least 1 item'),
    });
    ```
-2. **One-Shot Retry:** If parsing fails or the LLM returns an invalid schema, the client retries once immediately.
-3. **Local Rule-Based Fallback:** If the retry fails or the user is offline/unauthenticated, `generateRuleBasedPlan()` deterministically constructs an expert-reviewed plan matching the AQI band and household profile, labeled with an honest `"standard plan"` badge.
+2. **One-Shot Retry:** The server retries transient provider failures. The client retries once when an HTTP 200 response fails client validation.
+3. **Local Rule-Based Fallback:** If the retry fails or the user is offline or the service is unavailable, `generateRuleBasedPlan()` deterministically constructs a plan matching the AQI band and household profile, labeled with an honest `"standard plan"` badge.
 
 ---
 
@@ -139,8 +139,8 @@ Instead of inventing fake percentages (e.g. *"Reduces asthma risk by 38%"*), Air
 $$\text{Score} = \text{EnvironmentalLoad}_{(0-60)} + \text{Vulnerability}_{(0-34)} - \text{Mitigations}_{(0-35)}$$
 
 - **Environmental Load:** Direct scaling of the CPCB AQI up to 60 points.
-- **Vulnerability Additions:** Children (+8), Elders (+8), Asthma (+14).
-- **Active Mitigations:** Mechanical HEPA purifier (-12), High-impact plan adoptions (-4 each, capped at 35).
+- **Vulnerability Additions:** Children (+8), Elders (+8), Asthma (+14), Adults (+4 when present).
+- **Active Mitigations:** Mechanical HEPA purifier (-12), High-impact actions (-4 each), and Medium-impact actions (-2 each). Total mitigation is capped at 35 points and the score has a floor of 5.
 
 Furthermore, non-exposure actions (such as drinking warm water) are tagged with radical honesty:
 > **Impact:** *“Comfort, not exposure.”*
@@ -150,7 +150,7 @@ And every summary includes our transparent methodology disclosure:
 
 ---
 
-## 6. Optimization: Slashing Initial Bundle to 183.0 kB (-34.6% Reduction)
+## 6. Optimization: Slashing Initial Bundle to 179.44 kB (-35.9% Reduction)
 
 In Challenge 05, our bundle efficiency score was 80/100 because heavy dependencies were compiled directly into the root bundle.
 
@@ -161,15 +161,15 @@ In AiroG, we implemented aggressive architectural code splitting:
 
 ### The Measurements:
 - **Before Optimization:** `index-*.js` = **279.98 kB** (84.81 kB gzip)
-- **After Optimization:** `index-*.js` = **183.04 kB** (57.74 kB gzip)
-- **Net Reduction:** **-96.94 kB (-34.6%)** (comfortably under the 183.5 kB budget)
-- **Lazy Plan Engine Chunk:** 87.46 kB (loaded asynchronously)
+- **After Optimization:** `index-*.js` = **179.44 kB** (57.20 kB gzip)
+- **Net Reduction:** **-100.54 kB (-35.9%)** (under the 183,500-byte raw entry limit enforced by `scripts/check-bundle.mjs`)
+- **Lazy Plan Engine Chunk:** 84.60 kB (loaded asynchronously)
 
 ---
 
 ## 7. Testing & Verification
 
-AiroG includes a full Vitest test suite (`npm test`) covering **85 automated unit tests across 9 test suites**:
+AiroG includes a full Vitest test suite (`npm test`) covering **135 passing tests across 14 files**. The [README lists each file and count](../README.md#8-test-suite-summary). Coverage includes:
 - Serverless API handlers (`api/_utils.ts`, `api/aqi.ts`, `api/suggest.ts`, `api/plan.ts`) with origin allowlisting and minimal thinking level.
 - CPCB piecewise interpolation accuracy (including the Delhi AQI 312 benchmark).
 - Diurnal forecast window detection and in-memory cache TTL.
@@ -177,7 +177,7 @@ AiroG includes a full Vitest test suite (`npm test`) covering **85 automated uni
 - Idempotency of the 0–100 daily exposure score ($f(x) = f(x)$ across all identical runs).
 - React Error Boundary graceful crash isolation and retry triggers.
 
-Running `npm test`, `npm run typecheck`, and `npm run build` yields zero errors, zero warnings, and zero `any` types.
+Verification runs with `npm test`, `npm run typecheck`, and `npm run build`.
 
 ---
 

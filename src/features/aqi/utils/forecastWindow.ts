@@ -12,6 +12,7 @@ export function formatTimeLabel(timeStr: string): string {
     const date = new Date(timeStr);
     if (!Number.isNaN(date.getTime())) {
       return date.toLocaleTimeString('en-IN', {
+        timeZone: 'Asia/Kolkata',
         hour: 'numeric',
         minute: '2-digit',
         hour12: true,

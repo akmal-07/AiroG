@@ -3,7 +3,7 @@ import React from 'react';
 export interface AqiStatusBannerProps {
   readonly loadingAqi: boolean;
   readonly aqiError: string | null;
-  readonly cityInput: string;
+  readonly requestedCity: string;
   readonly onRetry: () => void;
 }
 
@@ -14,14 +14,12 @@ export interface AqiStatusBannerProps {
 export const AqiStatusBanner: React.FC<AqiStatusBannerProps> = ({
   loadingAqi,
   aqiError,
-  cityInput,
+  requestedCity,
   onRetry,
 }) => {
   if (loadingAqi) {
     return (
       <section
-        role="status"
-        aria-live="polite"
         className="flex flex-col items-center justify-center rounded-3xl border border-hairline bg-elevated p-12 text-center shadow-apple dark:shadow-none transition-colors"
       >
         <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-accent-blue/10 text-accent-blue">
@@ -37,7 +35,7 @@ export const AqiStatusBanner: React.FC<AqiStatusBannerProps> = ({
           </svg>
         </div>
         <p className="mt-4 text-sm font-medium text-label-primary">
-          Fetching CPCB air quality and hourly forecast for{' '}{cityInput}...
+          Fetching CPCB air quality and hourly forecast for{' '}{requestedCity}...
         </p>
       </section>
     );
@@ -51,9 +49,9 @@ export const AqiStatusBanner: React.FC<AqiStatusBannerProps> = ({
       >
         <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
           <div>
-            <h3 className="text-sm font-bold text-rose-950 dark:text-rose-200">
+            <h2 className="text-sm font-bold text-rose-950 dark:text-rose-200">
               Unable to retrieve air quality data
-            </h3>
+            </h2>
             <p className="mt-1 text-sm text-rose-800 dark:text-rose-300">{aqiError}</p>
           </div>
           <button

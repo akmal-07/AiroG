@@ -18,7 +18,7 @@ const AqiLegend = React.lazy(() =>
 );
 
 const Skeleton: React.FC<{ label: string; h: string }> = ({ label, h }) => (
-  <div role="status" aria-label={label} className={`${h} rounded-3xl border border-hairline bg-elevated p-6 animate-pulse`} />
+  <div aria-label={label} className={`${h} rounded-3xl border border-hairline bg-elevated p-6 animate-pulse`} />
 );
 
 export const App: React.FC = () => {
@@ -30,6 +30,7 @@ export const App: React.FC = () => {
     aqiError,
     aqiResult,
     searchError,
+    household,
     plan,
     loadingPlan,
     planError,
@@ -73,15 +74,18 @@ export const App: React.FC = () => {
           <AqiStatusBanner
             loadingAqi={loadingAqi}
             aqiError={aqiError}
-            cityInput={cityInput}
-            onRetry={handleRetryAqi}
+            requestedCity={activeCity}
+            onRetry={() => {
+              document.getElementById('city-input')?.focus();
+              void handleRetryAqi();
+            }}
           />
 
           {!loadingAqi && !aqiError && aqiResult && <AqiHeroCard aqiResult={aqiResult} />}
 
           <ErrorBoundary fallbackMessage="Unable to display the household profile settings.">
             <Suspense fallback={<Skeleton label="Loading household form" h="h-44" />}>
-              <HouseholdForm onHouseholdChange={handleHouseholdChange} />
+              <HouseholdForm household={household} onHouseholdChange={handleHouseholdChange} />
             </Suspense>
           </ErrorBoundary>
 

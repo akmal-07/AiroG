@@ -1,11 +1,11 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import {
-  generateRuleBasedPlan,
   PlanResponseSchema,
   PlanItemSchema,
   clearPlanCache,
   fetchDayPlan,
 } from '../api/plan';
+import { generateRuleBasedPlan } from '../api/ruleBasedPlan';
 import type { PlanRequestBody } from '@/types';
 
 const mockRequest: PlanRequestBody = {
@@ -191,6 +191,7 @@ describe('Zod Schema Validation', () => {
     const originalFetch = globalThis.fetch;
     globalThis.fetch = vi.fn().mockResolvedValue({
       ok: true,
+      status: 200,
       json: async () => realisticGeminiPayload,
     });
 
@@ -213,6 +214,7 @@ describe('Zod Schema Validation', () => {
       fetchCount++;
       return Promise.resolve({
         ok: true,
+        status: 200,
         json: async () => ({
           items: [
             {
@@ -255,7 +257,7 @@ describe('Zod Schema Validation', () => {
       expect(fallbackPlan2.planType).toBe('standard plan');
       expect(fallbackPlan2.isFallback).toBe(true);
       // A second call for failed response must attempt fetch again (not cached)
-      expect(fetchCount).toBeGreaterThan(countAfterFallback1);
+      expect(fetchCount).toBe(countAfterFallback1 + 1);
     } finally {
       globalThis.fetch = originalFetch;
     }

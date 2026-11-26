@@ -84,11 +84,9 @@ const PlanCardComponent: React.FC<PlanCardProps> = ({ item }) => {
 
           <span
             className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-semibold ${impactBadgeConfig.badgeClass}`}
-            role="status"
-            aria-label={`Impact level: ${impactBadgeConfig.label}`}
           >
             <span className={`h-1.5 w-1.5 rounded-full ${impactBadgeConfig.dotClass}`} aria-hidden="true" />
-            <span>{impactBadgeConfig.label}</span>
+            <span><span className="sr-only">Impact level: </span>{impactBadgeConfig.label}</span>
           </span>
         </div>
 

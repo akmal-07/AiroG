@@ -1,5 +1,8 @@
 import type { Household, StorageStateV1 } from '@/types';
 
+export const MIN_HOUSEHOLD_COUNT = 0;
+export const MAX_HOUSEHOLD_COUNT = 20;
+
 export const STORAGE_KEY = 'airog_v1';
 
 export const DEFAULT_HOUSEHOLD: Household = {
@@ -11,23 +14,6 @@ export const DEFAULT_HOUSEHOLD: Household = {
 };
 
 /**
- * Checks whether browser localStorage is available in the current environment.
- */
-function isLocalStorageAvailable(): boolean {
-  try {
-    if (typeof window === 'undefined' || !window.localStorage) {
-      return false;
-    }
-    const testKey = '__airog_test__';
-    window.localStorage.setItem(testKey, '1');
-    window.localStorage.removeItem(testKey);
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-/**
  * Sanitizes and validates unknown object data into a strictly typed Household object.
  */
 function sanitizeHousehold(raw: unknown): Household {
@@ -37,16 +23,17 @@ function sanitizeHousehold(raw: unknown): Household {
 
   const obj = raw as Record<string, unknown>;
 
-  const adults = typeof obj.adults === 'number' && obj.adults >= 0 ? Math.min(20, Math.floor(obj.adults)) : DEFAULT_HOUSEHOLD.adults;
-  const children = typeof obj.children === 'number' && obj.children >= 0 ? Math.min(20, Math.floor(obj.children)) : DEFAULT_HOUSEHOLD.children;
-  const elders = typeof obj.elders === 'number' && obj.elders >= 0 ? Math.min(20, Math.floor(obj.elders)) : DEFAULT_HOUSEHOLD.elders;
+  const count = (value: unknown, fallback: number) =>
+    typeof value === 'number' && Number.isFinite(value) && value >= MIN_HOUSEHOLD_COUNT
+      ? Math.min(MAX_HOUSEHOLD_COUNT, Math.floor(value))
+      : fallback;
   const hasAsthma = typeof obj.hasAsthma === 'boolean' ? obj.hasAsthma : DEFAULT_HOUSEHOLD.hasAsthma;
   const hasPurifier = typeof obj.hasPurifier === 'boolean' ? obj.hasPurifier : DEFAULT_HOUSEHOLD.hasPurifier;
 
   return {
-    adults,
-    children,
-    elders,
+    adults: count(obj.adults, DEFAULT_HOUSEHOLD.adults),
+    children: count(obj.children, DEFAULT_HOUSEHOLD.children),
+    elders: count(obj.elders, DEFAULT_HOUSEHOLD.elders),
     hasAsthma,
     hasPurifier,
   };
@@ -57,10 +44,6 @@ function sanitizeHousehold(raw: unknown): Household {
  * Returns DEFAULT_HOUSEHOLD if missing or invalid.
  */
 export function loadHousehold(): Household {
-  if (!isLocalStorageAvailable()) {
-    return DEFAULT_HOUSEHOLD;
-  }
-
   try {
     const raw = window.localStorage.getItem(STORAGE_KEY);
     if (!raw) {
@@ -89,10 +72,6 @@ export function loadHousehold(): Household {
  * Saves the household profile to localStorage under key `airog_v1` using version 1 schema.
  */
 export function saveHousehold(household: Household): void {
-  if (!isLocalStorageAvailable()) {
-    return;
-  }
-
   try {
     const state: StorageStateV1 = {
       version: 1,
@@ -102,26 +81,5 @@ export function saveHousehold(household: Household): void {
     window.localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
   } catch {
     // Fail gracefully without crashing
-  }
-}
-
-/**
- * Initializes localStorage key `airog_v1` on app load if not already set.
- * Returns the current (or initialized) household profile.
- */
-export function initStorage(): Household {
-  if (!isLocalStorageAvailable()) {
-    return DEFAULT_HOUSEHOLD;
-  }
-
-  try {
-    const existing = window.localStorage.getItem(STORAGE_KEY);
-    if (!existing) {
-      saveHousehold(DEFAULT_HOUSEHOLD);
-      return DEFAULT_HOUSEHOLD;
-    }
-    return loadHousehold();
-  } catch {
-    return DEFAULT_HOUSEHOLD;
   }
 }

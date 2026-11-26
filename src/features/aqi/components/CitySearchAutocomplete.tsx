@@ -1,163 +1,108 @@
-import React, { useState, useEffect, useRef, useCallback } from 'react';
+import React, { useState } from 'react';
 
-export interface SuggestionItem {
-  readonly name: string;
-  readonly state?: string;
-  readonly country: string;
-  readonly label: string;
-  readonly lat?: number;
-  readonly lon?: number;
-}
+import type { Coordinates, SuggestionItem } from '../../../../shared/suggestion';
+import { useCitySuggestions } from '../hooks/useCitySuggestions';
+
+export { shouldFetchSuggestions } from '../hooks/useCitySuggestions';
 
 interface CitySearchAutocompleteProps {
   readonly value: string;
   readonly onChange: (value: string) => void;
-  readonly onSelect: (cityName: string) => void;
-  readonly onSubmit: () => void;
-  readonly disabled?: boolean;
+  readonly onSelect: (cityName: string, coordinates: Coordinates) => void;
+  readonly busy?: boolean;
+  readonly searchErrorId?: string;
   readonly placeholder?: string;
-}
-
-/**
- * Pure state guard determining whether autocomplete suggestions should be fetched.
- * Protects against initial-load or programmatic re-triggering.
- */
-export function shouldFetchSuggestions(isUserTyping: boolean, query: string): boolean {
-  if (!isUserTyping) return false;
-  return query.trim().length >= 2;
 }
 
 export const CitySearchAutocomplete: React.FC<CitySearchAutocompleteProps> = ({
   value,
   onChange,
   onSelect,
-  onSubmit,
-  disabled = false,
+  busy = false,
+  searchErrorId,
   placeholder = 'Enter any Indian city (e.g., Delhi, Mumbai, Tirupati)...',
 }) => {
-  const [suggestions, setSuggestions] = useState<readonly SuggestionItem[]>([]);
-  const [isOpen, setIsOpen] = useState(false);
+  const [typedValue, setTypedValue] = useState('');
   const [activeIndex, setActiveIndex] = useState(-1);
-  const [isLoading, setIsLoading] = useState(false);
-
-  const containerRef = useRef<HTMLDivElement>(null);
-  const inputRef = useRef<HTMLInputElement>(null);
-  const abortControllerRef = useRef<AbortController | null>(null);
-  const isUserTypingRef = useRef(false);
-
-  // Debounced search with AbortController (250ms), guarded by user typing state
-  useEffect(() => {
-    const trimmed = value.trim();
-    if (!shouldFetchSuggestions(isUserTypingRef.current, trimmed)) {
-      if (trimmed.length < 2) {
-        setSuggestions([]);
-        setIsOpen(false);
-        setActiveIndex(-1);
-        setIsLoading(false);
-      }
-      return;
-    }
-
-    if (abortControllerRef.current) abortControllerRef.current.abort();
-    const controller = new AbortController();
-    abortControllerRef.current = controller;
-
-    const timer = setTimeout(async () => {
-      setIsLoading(true);
-      try {
-        const res = await fetch(`/api/suggest?q=${encodeURIComponent(trimmed)}`, { signal: controller.signal });
-        if (res.ok) {
-          const data = (await res.json()) as { suggestions?: SuggestionItem[] };
-          const items = Array.isArray(data.suggestions) ? data.suggestions : [];
-          setSuggestions(items);
-          setIsOpen(items.length > 0);
-          setActiveIndex(-1);
-        } else {
-          setSuggestions([]);
-          setIsOpen(false);
-        }
-      } catch (err: unknown) {
-        if (err instanceof Error && err.name === 'AbortError') return;
-        setSuggestions([]);
-        setIsOpen(false);
-      } finally {
-        setIsLoading(false);
-      }
-    }, 250);
-
-    return () => {
-      clearTimeout(timer);
-      controller.abort();
-    };
-  }, [value]);
-
-  // Click outside dismissal
-  useEffect(() => {
-    const handleOutside = (e: MouseEvent) => {
-      if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
-        setIsOpen(false);
-        setActiveIndex(-1);
-      }
-    };
-    document.addEventListener('mousedown', handleOutside);
-    return () => document.removeEventListener('mousedown', handleOutside);
-  }, []);
-
-  const handleSelect = useCallback((item: SuggestionItem) => {
-    isUserTypingRef.current = false;
-    if (abortControllerRef.current) abortControllerRef.current.abort();
-    setSuggestions([]);
-    setIsOpen(false);
+  const { suggestions, isLoading, dismiss } = useCitySuggestions(!busy && value === typedValue ? value.trim() : '');
+  const close = () => {
+    dismiss();
+    setTypedValue('');
     setActiveIndex(-1);
-    onChange(item.label);
-    onSelect(item.label);
-  }, [onChange, onSelect]);
+  };
 
-  const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
-    if (!isOpen || suggestions.length === 0) {
-      if (e.key === 'ArrowDown' && suggestions.length > 0) {
-        e.preventDefault();
-        setIsOpen(true);
-        setActiveIndex(0);
-      }
-      return;
-    }
-    if (e.key === 'ArrowDown') {
-      e.preventDefault();
-      setActiveIndex((prev) => (prev + 1) % suggestions.length);
-    } else if (e.key === 'ArrowUp') {
-      e.preventDefault();
-      setActiveIndex((prev) => (prev <= 0 ? suggestions.length - 1 : prev - 1));
-    } else if (e.key === 'Enter') {
-      e.preventDefault();
-      if (activeIndex >= 0 && suggestions[activeIndex]) {
-        handleSelect(suggestions[activeIndex]);
-      } else {
-        isUserTypingRef.current = false;
-        setIsOpen(false);
-        onSubmit();
-      }
-    } else if (e.key === 'Escape') {
-      e.preventDefault();
-      isUserTypingRef.current = false;
-      setIsOpen(false);
-      setActiveIndex(-1);
-    }
+  const handleSelect = (item: SuggestionItem) => {
+    close();
+    onSelect(item.label, { lat: item.lat, lon: item.lon });
   };
 
   return (
-    <div ref={containerRef} className="relative flex-1">
-      <label htmlFor="city-input" className="sr-only">
-        Enter city name
-      </label>
+    <CitySearchCombobox value={value} placeholder={placeholder} searchErrorId={searchErrorId}
+      suggestions={suggestions} activeIndex={activeIndex} isLoading={isLoading}
+      onChange={(text) => {
+        setTypedValue(text);
+        setActiveIndex(-1);
+        onChange(text);
+      }}
+      onSelect={handleSelect} onDismiss={close} onHighlight={setActiveIndex} />
+  );
+};
 
-      {/* Screen reader live notification for available suggestions */}
-      <div className="sr-only" role="status" aria-live="polite" aria-atomic="true">
-        {isOpen && suggestions.length > 0
-          ? `${suggestions.length} suggestion${suggestions.length === 1 ? '' : 's'} available`
-          : ''}
-      </div>
+export function comboboxKeyAction(key: string, optionCount: number, activeIndex: number) {
+  if (key === 'Tab' || key === 'Escape') return { kind: 'dismiss' } as const;
+  if (key === 'Enter' && activeIndex >= 0 && activeIndex < optionCount) {
+    return { kind: 'select', index: activeIndex } as const;
+  }
+  if (optionCount && key === 'ArrowDown') {
+    return { kind: 'highlight', index: (activeIndex + 1) % optionCount } as const;
+  }
+  if (optionCount && key === 'ArrowUp') {
+    return { kind: 'highlight', index: activeIndex <= 0 ? optionCount - 1 : activeIndex - 1 } as const;
+  }
+  return { kind: 'native' } as const;
+}
 
+interface ComboboxProps {
+  readonly value: string;
+  readonly placeholder?: string;
+  readonly searchErrorId?: string;
+  readonly suggestions: readonly SuggestionItem[];
+  readonly activeIndex: number;
+  readonly isLoading: boolean;
+  readonly onChange: (value: string) => void;
+  readonly onSelect: (option: SuggestionItem) => void;
+  readonly onDismiss: () => void;
+  readonly onHighlight: (index: number) => void;
+}
+
+export function CitySearchCombobox({
+  value, placeholder, searchErrorId, suggestions, activeIndex, isLoading,
+  onChange, onSelect, onDismiss, onHighlight,
+}: ComboboxProps) {
+  const isOpen = suggestions.length > 0;
+  const optionId = (index: number) => 'city-option-' + index;
+
+  function handleKeyDown(event: React.KeyboardEvent<HTMLInputElement>) {
+    if (event.nativeEvent.isComposing) return;
+    const action = comboboxKeyAction(event.key, suggestions.length, activeIndex);
+    if (action.kind === 'dismiss') {
+      if (event.key === 'Escape' && (isOpen || isLoading)) event.preventDefault();
+      onDismiss();
+    } else if (action.kind === 'highlight') {
+      event.preventDefault();
+      onHighlight(action.index);
+    } else if (action.kind === 'select') {
+      const option = suggestions[action.index];
+      if (option) {
+        event.preventDefault();
+        onSelect(option);
+      }
+    }
+  }
+
+  return (
+    <div className="relative flex-1">
+      <label htmlFor="city-input" className="sr-only">Enter city name</label>
       {/* Input with WAI-ARIA Combobox Semantics */}
       <div className="relative">
         <div
@@ -177,22 +122,19 @@ export const CitySearchAutocomplete: React.FC<CitySearchAutocompleteProps> = ({
         </div>
 
         <input
-          ref={inputRef}
           id="city-input"
           type="text"
           role="combobox"
           aria-autocomplete="list"
-          aria-expanded={isOpen && suggestions.length > 0}
-          aria-controls="city-suggestions-listbox"
-          aria-activedescendant={isOpen && activeIndex >= 0 ? `city-option-${activeIndex}` : undefined}
+          aria-expanded={isOpen}
+          aria-controls={isOpen ? 'city-suggestions-listbox' : undefined}
+          aria-activedescendant={suggestions[activeIndex] ? optionId(activeIndex) : undefined}
+          aria-invalid={searchErrorId ? true : undefined}
+          aria-describedby={searchErrorId}
           maxLength={60}
-          disabled={disabled}
           value={value}
-          onChange={(e) => {
-            isUserTypingRef.current = true;
-            onChange(e.target.value);
-          }}
-          onFocus={() => { if (suggestions.length > 0) setIsOpen(true); }}
+          onChange={(event) => onChange(event.target.value)}
+          onBlur={onDismiss}
           onKeyDown={handleKeyDown}
           placeholder={placeholder}
           autoComplete="off"
@@ -215,11 +157,12 @@ export const CitySearchAutocomplete: React.FC<CitySearchAutocompleteProps> = ({
             return (
               <li
                 key={`${item.name}-${index}`}
-                id={`city-option-${index}`}
+                id={optionId(index)}
                 role="option"
                 aria-selected={isSelected}
-                onMouseDown={(e) => { e.preventDefault(); handleSelect(item); }}
-                onMouseEnter={() => setActiveIndex(index)}
+                onMouseDown={(event) => event.preventDefault()}
+                onClick={() => onSelect(item)}
+                onMouseEnter={() => onHighlight(index)}
                 className={`flex items-center justify-between rounded-xl px-3.5 py-2.5 text-left transition-colors cursor-pointer select-none ${
                   isSelected ? 'bg-nested text-label-primary ring-1 ring-hairline' : 'text-label-primary hover:bg-nested/70'
                 }`}
@@ -238,4 +181,4 @@ export const CitySearchAutocomplete: React.FC<CitySearchAutocompleteProps> = ({
       )}
     </div>
   );
-};
+}

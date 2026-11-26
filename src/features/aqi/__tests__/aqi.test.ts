@@ -6,7 +6,6 @@ import {
   CPCB_BANDS,
 } from '../utils/aqi';
 import { shouldFetchSuggestions } from '../components/CitySearchAutocomplete';
-import { isSequenceCurrent } from '@/app/hooks/useAirQualityDashboard';
 import type { ForecastHour } from '@/types';
 
 describe('CPCB AQI Math & Breakpoints', () => {
@@ -102,10 +101,18 @@ describe('CPCB AQI Math & Breakpoints', () => {
     expect(shouldFetchSuggestions(true, '  ')).toBe(false);
   });
 
-  it('rejects stale async sequence responses when a newer request has started', () => {
-    expect(isSequenceCurrent(1, 1)).toBe(true);
-    expect(isSequenceCurrent(1, 2)).toBe(false);
-    expect(isSequenceCurrent(2, 3)).toBe(false);
+  it.each([
+    ['PM2.5', [30, 60, 90, 120, 250, 380]],
+    ['PM10', [50, 100, 250, 350, 430, 510]],
+  ] as const)('keeps fractional readings monotonic across every %s breakpoint', (pollutant, boundaries) => {
+    for (const boundary of boundaries) {
+      const values = [-0.5, 0, 0.25, 0.5, 0.75, 1].map((delta) => pollutant === 'PM2.5'
+        ? calculateCpcbAqi(boundary + delta)
+        : calculateCpcbAqi(undefined, boundary + delta));
+      expect(values.every((value) => value > 0)).toBe(true);
+      expect(values).toEqual([...values].sort((a, b) => a - b));
+    }
+    expect(calculateCpcbAqi(135.3, 275)).toBe(312);
   });
 });
 

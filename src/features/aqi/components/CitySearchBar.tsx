@@ -1,4 +1,5 @@
 import React from 'react';
+import type { Coordinates } from '../../../../shared/suggestion';
 import { CitySearchAutocomplete } from './CitySearchAutocomplete';
 
 export interface CitySearchBarProps {
@@ -8,14 +9,14 @@ export interface CitySearchBarProps {
   readonly popularCities: readonly string[];
   readonly searchError?: string | null;
   readonly onChangeCityInput: (value: string) => void;
-  readonly onSelectCity: (cityName: string) => void;
+  readonly onSelectCity: (cityName: string, coordinates?: Coordinates) => void;
   readonly onSubmit: (e: React.FormEvent) => void;
 }
 
 /**
  * Apple-grade city search bar with real-time geocoding autocomplete
  * and one-tap quick-selection pills for major Indian metropolitan areas.
- * Quick-select pills remain interactive during plan generation (disabled only during loadingAqi).
+ * Search controls stay focusable while requests run.
  */
 export const CitySearchBar: React.FC<CitySearchBarProps> = ({
   cityInput,
@@ -30,31 +31,37 @@ export const CitySearchBar: React.FC<CitySearchBarProps> = ({
   return (
     <section
       aria-labelledby="city-search-heading"
+      aria-busy={loadingAqi}
       className="rounded-3xl border border-hairline bg-elevated p-5 sm:p-7 shadow-apple dark:shadow-none space-y-4 transition-colors"
     >
       <h2 id="city-search-heading" className="sr-only">
         City Selection
       </h2>
 
-      <form onSubmit={onSubmit} className="flex flex-col gap-3 sm:flex-row sm:items-center">
+      <form onSubmit={(event) => {
+        if (loadingAqi) event.preventDefault();
+        else onSubmit(event);
+      }} className="flex flex-col gap-3 sm:flex-row sm:items-center">
         <CitySearchAutocomplete
           value={cityInput}
           onChange={onChangeCityInput}
-          onSelect={onSelectCity}
-          onSubmit={() => onSelectCity(cityInput)}
-          disabled={loadingAqi}
+          onSelect={(city, coordinates) => {
+            if (!loadingAqi) onSelectCity(city, coordinates);
+          }}
+          busy={loadingAqi}
+          searchErrorId={searchError ? 'city-search-error' : undefined}
         />
         <button
           type="submit"
-          disabled={loadingAqi}
-          className="inline-flex items-center justify-center rounded-2xl bg-accent-blue hover:opacity-90 px-6 py-3 text-sm font-semibold text-white shadow-xs transition active:scale-98 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-blue disabled:opacity-50"
+          aria-disabled={loadingAqi}
+          className="inline-flex items-center justify-center rounded-2xl bg-accent-blue hover:opacity-90 px-6 py-3 text-sm font-semibold text-white shadow-xs transition active:scale-98 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-blue aria-disabled:opacity-50"
         >
           {loadingAqi ? 'Checking...' : 'Check Air Quality'}
         </button>
       </form>
 
       {searchError && (
-        <p role="alert" className="text-xs font-medium text-rose-600 dark:text-rose-400 pl-1">
+        <p id="city-search-error" role="alert" className="text-xs font-medium text-rose-600 dark:text-rose-400 pl-1">
           {searchError}
         </p>
       )}
@@ -69,9 +76,9 @@ export const CitySearchBar: React.FC<CitySearchBarProps> = ({
                 key={c}
                 type="button"
                 aria-pressed={isSelected}
-                disabled={loadingAqi}
-                onClick={() => onSelectCity(c)}
-                className={`rounded-full px-3.5 py-1 text-xs font-semibold transition active:scale-95 focus-visible:outline-2 focus-visible:outline-accent-blue disabled:opacity-50 disabled:cursor-not-allowed ${
+                aria-disabled={loadingAqi}
+                onClick={() => { if (!loadingAqi) onSelectCity(c); }}
+                className={`rounded-full px-3.5 py-1 text-xs font-semibold transition active:scale-95 focus-visible:outline-2 focus-visible:outline-accent-blue aria-disabled:opacity-50 aria-disabled:cursor-not-allowed ${
                   isSelected
                     ? 'bg-label-primary text-canvas shadow-xs'
                     : 'bg-nested text-label-primary hover:opacity-80 border border-hairline'

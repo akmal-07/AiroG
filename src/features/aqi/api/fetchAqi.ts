@@ -1,5 +1,5 @@
 import type { AqiFetchResult, AqiReading, ForecastHour } from '@/types';
-import { getDemoAqi } from '../data/demo';
+import type { Coordinates } from '../../../../shared/suggestion';
 import { calculateCpcbAqi, findBestOutdoorWindow, getAqiBand } from '../utils/aqi';
 
 interface CacheEntry {
@@ -47,16 +47,22 @@ interface ApiAqiResponse {
  */
 export async function fetchAqiData(
   city: string,
-  coords?: { lat?: number; lon?: number },
+  coords?: Coordinates,
   signal?: AbortSignal
 ): Promise<AqiFetchResult> {
+  signal?.throwIfAborted();
   const normalizedKey = city.trim().toLowerCase();
   if (!normalizedKey) {
     throw new Error('Please enter a valid city name.');
   }
 
+  const targetCoords = coords ?? KNOWN_COORDINATES[normalizedKey];
+  const cacheKey = targetCoords
+    ? JSON.stringify([normalizedKey, targetCoords.lat, targetCoords.lon])
+    : normalizedKey;
+
   // 1. Check in-memory cache (instant 0ms on repeat)
-  const cached = aqiCache.get(normalizedKey);
+  const cached = aqiCache.get(cacheKey);
   const now = Date.now();
   if (cached && now - cached.timestamp < CACHE_TTL_MS) {
     return cached.result;
@@ -64,14 +70,8 @@ export async function fetchAqiData(
 
   // 2. Attempt live serverless API fetch
   try {
-    const targetCoords =
-      coords?.lat !== undefined && coords?.lon !== undefined
-        ? coords
-        : KNOWN_COORDINATES[normalizedKey] ||
-          KNOWN_COORDINATES[normalizedKey.split(',')[0]?.trim() || ''];
-
     let url = `/api/aqi?city=${encodeURIComponent(city.trim())}`;
-    if (targetCoords?.lat !== undefined && targetCoords?.lon !== undefined) {
+    if (targetCoords) {
       url += `&lat=${targetCoords.lat}&lon=${targetCoords.lon}`;
     }
 
@@ -114,15 +114,21 @@ export async function fetchAqiData(
           isDemo: false,
         };
 
-        aqiCache.set(normalizedKey, { result, timestamp: now });
+        signal?.throwIfAborted();
+        aqiCache.set(cacheKey, { result, timestamp: now });
         return result;
       }
     }
-  } catch {
+  } catch (error) {
+    signal?.throwIfAborted();
+    if (error instanceof Error && error.name === 'AbortError') throw error;
     // Network or proxy failure: gracefully fall through to demo data
   }
 
   // 3. Fallback to curated Indian demo data (handles "Tirupati, Andhra Pradesh, IN" -> "Tirupati")
+  signal?.throwIfAborted();
+  const { getDemoAqi } = await import('../data/demo');
+  signal?.throwIfAborted();
   const cityNameOnly = city.split(',')[0]?.trim() || city;
   const demoReading = getDemoAqi(city) || getDemoAqi(cityNameOnly);
   if (demoReading) {
@@ -138,7 +144,8 @@ export async function fetchAqiData(
       isDemo: true,
     };
 
-    aqiCache.set(normalizedKey, { result, timestamp: now });
+    signal?.throwIfAborted();
+    aqiCache.set(cacheKey, { result, timestamp: now });
     return result;
   }
 

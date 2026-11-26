@@ -1,3 +1,4 @@
+import type { SuggestionItem } from '../shared/suggestion.js';
 import {
   type ApiRequest,
   type ApiResponse,
@@ -9,18 +10,6 @@ import {
   TIMEOUT_SUGGEST_MS,
   CACHE_CONTROL_EDGE,
 } from './_utils.js';
-
-/**
- * Autocomplete location suggestion item returned to the client.
- */
-export interface SuggestionItem {
-  readonly name: string;
-  readonly state?: string;
-  readonly country: string;
-  readonly label: string;
-  readonly lat: number;
-  readonly lon: number;
-}
 
 interface OpenWeatherGeoItem {
   readonly name: string;
