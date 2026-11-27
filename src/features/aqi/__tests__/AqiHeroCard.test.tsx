@@ -28,7 +28,7 @@ it.each(['UTC', 'America/New_York'])('renders IST on a %s host', (timeZone) => {
   vi.stubEnv('TZ', timeZone);
   try {
     const html = render([{ time: '2026-01-01T00:00:00Z', aqi: 75 }]);
-    expect(html).toMatch(/Updated 5:30 am IST/i);
+    expect(html).toMatch(/Observed 5:30 am IST/i);
   } finally {
     vi.unstubAllEnvs();
   }
@@ -41,7 +41,7 @@ it('shows unavailable forecast without a fabricated window or peak', () => {
 });
 
 it('labels a single forecast reading without treating it as a window or peak', () => {
-  const html = render([{ time: '2:00 PM', aqi: 75 }]);
+  const html = render([{ time: '2026-01-01T14:00:00+05:30', aqi: 75 }]);
   expect(html).toContain('Hourly Forecast');
   expect(html).toContain('Only forecast reading (~75 AQI).');
   expect(html).not.toMatch(/Lowest-AQI stretch|Highest pollution peak/);

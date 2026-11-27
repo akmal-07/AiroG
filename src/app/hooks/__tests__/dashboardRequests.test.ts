@@ -148,4 +148,16 @@ describe('dashboard request lifecycle', () => {
     expect(state()).toMatchObject({ activeCity: 'Pune', plan: plan('Pune'), loadingPlan: false, planError: null });
     expect(state().liveAnnouncement).toContain('day plan ready for Pune');
   });
+
+  it('marks a plan as updating during the household debounce and retains a refresh error', async () => {
+    const { requests, fetchAqi, fetchPlan, state } = setup();
+    fetchAqi.mockResolvedValue(aqi('Delhi'));
+    fetchPlan.mockResolvedValueOnce(plan('Delhi')).mockRejectedValueOnce(new Error('Refresh unavailable'));
+    await requests.loadCity('Delhi');
+    requests.changeHousehold({ ...household, hasPurifier: true });
+    expect(state()).toMatchObject({ loadingPlan: true, plan: plan('Delhi'), planError: null });
+    await vi.advanceTimersByTimeAsync(350);
+    expect(state()).toMatchObject({ loadingPlan: false, plan: plan('Delhi'), planError: 'Refresh unavailable' });
+  });
+
 });

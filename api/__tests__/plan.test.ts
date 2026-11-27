@@ -3,6 +3,14 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import handler, { PLAN_RESPONSE_SCHEMA } from '../plan.js';
 import { createMockRequest, createMockResponse } from './mockHttp.js';
 
+const mockItems = ['routine', 'indoor', 'low_emission', 'indoor', 'routine'].map((category, index) => ({
+  id: 'provider-id',
+  title: 'Action ' + (index + 1),
+  detail: 'Details for action ' + (index + 1),
+  impact: 'Reduces particle exposure',
+  category,
+}));
+
 describe('Serverless Handler: /api/plan', () => {
   const originalEnv = process.env;
 
@@ -173,15 +181,7 @@ describe('Serverless Handler: /api/plan', () => {
                   parts: [
                     {
                       text: JSON.stringify({
-                        items: [
-                          {
-                            id: 'item-1',
-                            title: 'Shift Errands to Afternoon',
-                            detail: 'Complete grocery runs between 2:00 PM – 4:00 PM.',
-                            impact: 'Avoids nocturnal smog spike',
-                            category: 'routines',
-                          },
-                        ],
+                        items: mockItems,
                       }),
                     },
                   ],
@@ -250,15 +250,7 @@ describe('Serverless Handler: /api/plan', () => {
                   parts: [
                     {
                       text: JSON.stringify({
-                        items: [
-                          {
-                            id: 'item-1',
-                            title: 'Window Ventilation',
-                            detail: 'Open windows in afternoon.',
-                            impact: 'Fresh air without heavy smog',
-                            category: 'routines',
-                          },
-                        ],
+                        items: mockItems,
                       }),
                     },
                   ],
@@ -306,16 +298,6 @@ describe('Serverless Handler: /api/plan', () => {
   it('returns structured JSON items and no-store Cache-Control on success', async () => {
     process.env['GEMINI_API_KEY'] = 'test-gemini-key';
 
-    const mockItems = [
-      {
-        id: 'item-1',
-        title: 'Run Errands in Cleanest Window',
-        detail: 'Step out only between 2:00 PM – 4:00 PM.',
-        impact: 'Avoids peak particulate load',
-        category: 'routines',
-      },
-    ];
-
     vi.stubGlobal(
       'fetch',
       vi.fn().mockResolvedValue({
@@ -339,7 +321,7 @@ describe('Serverless Handler: /api/plan', () => {
     const result = getResult();
 
     expect(result.statusCode).toBe(200);
-    expect(result.json()).toEqual({ items: mockItems });
+    expect(result.json()).toEqual({ items: mockItems.map((item, index) => ({ ...item, id: 'action-' + (index + 1) })) });
     expect(result.headers['cache-control']).toBe('no-store');
   });
 
@@ -405,4 +387,26 @@ describe('Serverless Handler: /api/plan', () => {
     expect(result.json()).toEqual({ error: 'AI provider response timed out.' });
     expect(result.body).not.toContain('secret-gemini-key-12345');
   });
+
+  it('propagates a client disconnect to Gemini without retrying', async () => {
+    process.env['GEMINI_API_KEY'] = 'test-gemini-key';
+    let start!: (signal: AbortSignal) => void;
+    const started = new Promise<AbortSignal>((resolve) => { start = resolve; });
+    const fetchMock = vi.fn((_url: string, init: RequestInit) => new Promise<Response>((_resolve, reject) => {
+      const signal = init.signal;
+      if (!signal) throw new Error('Expected a provider abort signal');
+      signal.addEventListener('abort', () => reject(signal.reason), { once: true });
+      start(signal);
+    }));
+    vi.stubGlobal('fetch', fetchMock);
+    const { res, getResult } = createMockResponse();
+    const pending = handler(createMockRequest({ method: 'POST', body: validPlanBody }), res);
+    const signal = await started;
+    res.emit('close');
+    await pending;
+    expect(signal.aborted).toBe(true);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(getResult().body).toBe('');
+  });
+
 });

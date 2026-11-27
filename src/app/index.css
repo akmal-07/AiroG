@@ -53,3 +53,27 @@
     scroll-behavior: auto !important;
   }
 }
+
+.city-search-submit {
+  background-color: #0071E3;
+}
+
+.dark .city-search-submit {
+  background-color: #0068D1;
+}
+
+.city-search-submit:hover {
+  background-color: #005FBE;
+}
+
+.dark .city-search-submit:hover {
+  background-color: #005DBE;
+}
+
+.ai-plan-label {
+  color: #005BB5;
+}
+
+.dark .ai-plan-label {
+  color: #93C5FD;
+}

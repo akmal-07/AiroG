@@ -1,3 +1,4 @@
+import { findControl } from '@/components/__tests__/findControl';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 import { CitySearchBar } from '../components/CitySearchBar';
@@ -29,7 +30,7 @@ describe('city search', () => {
     expect(comboboxKeyAction('Enter', 2, 1)).toEqual({ kind: 'select', index: 1 });
   });
 
-  it.each(['Escape', 'Tab', 'blur'])('dismisses and ignores suggestions that settle after %s', async (event) => {
+  it.each(['Escape', 'Tab', 'Enter', 'blur'])('dismisses and ignores suggestions that settle after %s', async (event) => {
     vi.useFakeTimers();
     try {
       let signal: AbortSignal | null | undefined;
@@ -44,10 +45,14 @@ describe('city search', () => {
         value: 'De', suggestions: [], activeIndex: -1, isLoading: true,
         onChange: vi.fn(), onSelect: vi.fn(), onDismiss: dismiss, onHighlight: vi.fn(),
       });
-      const input = combobox.props.children[1].props.children[1];
+      const input = findControl(combobox, ({ id }) => id === 'city-input');
+      expect(input?.onBlur).toBeTypeOf('function');
+      expect(input?.onKeyDown).toBeTypeOf('function');
       await vi.advanceTimersByTimeAsync(250);
-      if (event === 'blur') input.props.onBlur();
-      else input.props.onKeyDown({ key: event, nativeEvent: { isComposing: false }, preventDefault: vi.fn() });
+      const preventDefault = vi.fn();
+      if (event === 'blur') input?.onBlur?.();
+      else input?.onKeyDown?.({ key: event, nativeEvent: { isComposing: false }, preventDefault });
+      if (event === 'Enter') expect(preventDefault).not.toHaveBeenCalled();
       expect(signal?.aborted).toBe(true);
       resolve(Response.json({ suggestions: options }));
       await vi.advanceTimersByTimeAsync(0);
@@ -69,4 +74,20 @@ describe('city search', () => {
     expect(markup).toContain('aria-pressed="false" aria-disabled="true"');
     expect(markup).not.toMatch(/\sdisabled(?:=|\s|>)/);
   });
+
+  it('keeps a quick city pressed when autocomplete returns a qualified label', () => {
+    const html = renderToStaticMarkup(<CitySearchBar cityInput="Mumbai, Maharashtra" activeCity="Mumbai, Maharashtra"
+      loadingAqi={false} popularCities={['Delhi', 'Mumbai']}
+      onChangeCityInput={vi.fn()} onSelectCity={vi.fn()} onSubmit={vi.fn()} />);
+    expect(html).toMatch(/<button[^>]*aria-pressed="true"[^>]*>Mumbai<\/button>/);
+  });
+
+
+  it('keeps the Delhi quick city unpressed for a same-name location outside India', () => {
+    const html = renderToStaticMarkup(<CitySearchBar cityInput="Delhi" activeCity="Delhi"
+      activeCoordinates={{ lat: 42, lon: -74 }} loadingAqi={false} popularCities={['Delhi']}
+      onChangeCityInput={vi.fn()} onSelectCity={vi.fn()} onSubmit={vi.fn()} />);
+    expect(html).toMatch(/<button[^>]*aria-pressed="false"[^>]*>Delhi<\/button>/);
+  });
+
 });

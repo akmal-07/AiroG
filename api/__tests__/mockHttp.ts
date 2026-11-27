@@ -10,7 +10,10 @@ export function createMockRequest(options: {
   const req = new EventEmitter() as unknown as ApiRequest;
   req.method = options.method ?? 'GET';
   req.url = options.url ?? '/';
-  req.headers = options.headers ?? {};
+  req.headers = {
+    ...(options.body !== undefined && { 'content-type': 'application/json' }),
+    ...options.headers,
+  };
 
   if (options.body !== undefined) {
     process.nextTick(() => {
@@ -37,8 +40,12 @@ export function createMockResponse(): { res: ApiResponse; getResult: () => MockR
   let statusCode = 200;
   const headers: Record<string, string> = {};
   let body = '';
+  const events = new EventEmitter();
 
   const res = {
+    once: events.once.bind(events),
+    off: events.off.bind(events),
+    emit: events.emit.bind(events),
     get statusCode() {
       return statusCode;
     },

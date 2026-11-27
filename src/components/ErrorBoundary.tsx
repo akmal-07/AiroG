@@ -17,6 +17,11 @@ export interface ErrorFallbackProps {
   readonly onRetry: () => void;
 }
 
+function isChunkLoadError(error: Error | null): boolean {
+  return !!error && (error.name === 'ChunkLoadError'
+    || /failed to fetch dynamically imported module|error loading dynamically imported module|importing a module script failed|loading chunk .* failed|unable to preload css/i.test(error.message));
+}
+
 export const ErrorFallback: React.FC<ErrorFallbackProps> = ({
   error,
   fallbackMessage = 'Something went wrong rendering this section.',
@@ -50,9 +55,9 @@ export const ErrorFallback: React.FC<ErrorFallbackProps> = ({
         {fallbackMessage}
       </h3>
 
-      {error?.message && (
-        <p className="mt-1 text-xs text-rose-800 dark:text-rose-300 max-w-md">
-          {error.message}
+      {isChunkLoadError(error) && (
+        <p className="mt-1 text-xs text-rose-800 dark:text-rose-300">
+          Reload AiroG to download the latest app files.
         </p>
       )}
 
@@ -78,6 +83,12 @@ export const ErrorFallback: React.FC<ErrorFallbackProps> = ({
         </svg>
         Try Again
       </button>
+      {isChunkLoadError(error) && (
+        <button type="button" className="mt-3 text-xs font-semibold underline text-rose-900 dark:text-rose-200"
+          onClick={() => window.location.reload()}>
+          Reload Page
+        </button>
+      )}
     </div>
   );
 };

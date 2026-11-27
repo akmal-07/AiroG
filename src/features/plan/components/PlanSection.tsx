@@ -15,17 +15,17 @@ export interface PlanSectionProps {
 
 const CATEGORY_ORDER: readonly { readonly key: PlanCategory; readonly title: string; readonly subtitle: string }[] = [
   {
-    key: 'routines',
+    key: 'routine',
     title: 'Daily Routines & Outdoor Timing',
     subtitle: 'Shift errands, exercise, and ventilation around peak smog hours.',
   },
   {
-    key: 'indoor hacks',
+    key: 'indoor',
     title: 'Indoor Air Protection',
     subtitle: 'Mechanical filtration, clean zones, and dust suppression.',
   },
   {
-    key: 'greener alternatives',
+    key: 'low_emission',
     title: 'Greener Choices',
     subtitle: 'Low-emission transit and zero-smoke home alternatives.',
   },
@@ -58,7 +58,7 @@ export const PlanSectionComponent: React.FC<PlanSectionProps> = ({
                 className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-semibold ${
                   plan.planType === 'standard plan'
                     ? 'bg-nested text-label-primary border border-hairline'
-                    : 'bg-blue-50 text-accent-blue border border-blue-200 dark:bg-blue-950/40 dark:text-blue-300 dark:border-blue-800/50'
+                    : 'ai-plan-label bg-blue-50 border border-blue-200 dark:bg-blue-950/40 dark:text-blue-300 dark:border-blue-800/50'
                 }`}
               >
                 {plan.planType === 'standard plan' ? 'standard plan' : 'AI-tailored'}
@@ -75,7 +75,7 @@ export const PlanSectionComponent: React.FC<PlanSectionProps> = ({
             <svg className="h-4 w-4 animate-spin text-accent-blue" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
               <circle cx="12" cy="12" r="10" strokeDasharray="32" strokeLinecap="round" />
             </svg>
-            <span>Drafting tailored plan...</span>
+            <span>{plan ? 'Updating tailored plan…' : 'Drafting tailored plan…'}</span>
           </div>
         )}
       </div>
@@ -84,7 +84,7 @@ export const PlanSectionComponent: React.FC<PlanSectionProps> = ({
       {planError && (
         <div role="alert" className="rounded-2xl border border-rose-200 bg-rose-50/70 dark:bg-rose-950/30 dark:border-rose-900/50 p-4">
           <div className="flex items-center justify-between">
-            <p className="text-xs font-medium text-rose-800 dark:text-rose-300">{planError}</p>
+            <p className="text-xs font-medium text-rose-800 dark:text-rose-300">{planError}{plan && ' The previous plan is shown below.'}</p>
             <button
               type="button"
               onClick={() => {
@@ -103,10 +103,8 @@ export const PlanSectionComponent: React.FC<PlanSectionProps> = ({
       {daySummary && aqiResult && (
         <ImpactBar
           summary={daySummary}
-          aqi={aqiResult.reading.aqi}
-          category={aqiResult.reading.category}
-          bestWindow={aqiResult.bestWindow}
-          city={activeCity}
+          aqiResult={aqiResult}
+          canShare={!!plan && !loadingPlan && !planError}
           items={plan?.items}
         />
       )}

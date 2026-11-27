@@ -1,3 +1,4 @@
+import { validCoordinates } from './_aqiProvider.js';
 import type { SuggestionItem } from '../shared/suggestion.js';
 import {
   type ApiRequest,
@@ -17,6 +18,13 @@ interface OpenWeatherGeoItem {
   readonly lon: number;
   readonly country: string;
   readonly state?: string;
+}
+
+function isGeoItem(value: unknown): value is OpenWeatherGeoItem {
+  if (!value || typeof value !== 'object') return false;
+  const { name, country, state, lat, lon } = value as Record<string, unknown>;
+  return typeof name === 'string' && !!name.trim() && typeof country === 'string'
+    && (state === undefined || typeof state === 'string') && validCoordinates(lat, lon);
 }
 
 /**
@@ -150,12 +158,12 @@ export default async function handler(req: ApiRequest, res: ApiResponse): Promis
     if (!response.ok) {
       // Fallback gracefully on upstream error
       const fallbacks = getFallbackMatches(cleanQuery);
-      sendJson(res, 200, { suggestions: fallbacks }, CACHE_CONTROL_EDGE);
+      sendJson(res, 200, { suggestions: fallbacks });
       return;
     }
 
-    const data = (await response.json()) as readonly OpenWeatherGeoItem[];
-    const processed = processLocations(Array.isArray(data) ? data : []);
+    const data: unknown = await response.json();
+    const processed = processLocations(Array.isArray(data) ? data.filter(isGeoItem) : []);
 
     // If upstream returned empty, check local fallback
     if (processed.length === 0) {
@@ -167,6 +175,6 @@ export default async function handler(req: ApiRequest, res: ApiResponse): Promis
     sendJson(res, 200, { suggestions: processed }, CACHE_CONTROL_EDGE);
   } catch (_err: unknown) {
     // Never log or leak keys. Return suggestions gracefully on timeout/errors
-    sendJson(res, 200, { suggestions: [] }, CACHE_CONTROL_EDGE);
+    sendJson(res, 200, { suggestions: [] });
   }
 }

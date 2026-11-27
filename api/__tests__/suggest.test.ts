@@ -166,6 +166,7 @@ describe('Serverless Handler: /api/suggest', () => {
     const result = getResult();
 
     expect(result.statusCode).toBe(200);
+    expect(result.headers['cache-control']).toBe('no-store');
     expect(result.json()).toEqual({ suggestions: [] });
     expect(result.body).not.toContain('secret-api-key-999');
   });
@@ -183,4 +184,24 @@ describe('Serverless Handler: /api/suggest', () => {
       'public, s-maxage=300, stale-while-revalidate=600'
     );
   });
+
+  it('geocodes a Unicode query and preserves a valid row beside malformed rows', async () => {
+    vi.stubEnv('OPENWEATHER_API_KEY', 'test');
+    const fetchMock = vi.fn(async (_url: string) => Response.json([
+      null,
+      { name: 'दिल्ली', country: 'IN', state: 'Delhi', lat: 28.61, lon: 77.21 },
+      { name: 'Invalid', country: 'IN', state: 123, lat: 900, lon: 77.21 },
+    ]));
+    vi.stubGlobal('fetch', fetchMock);
+    const { res, getResult } = createMockResponse();
+    await handler(createMockRequest({ url: '/api/suggest?q=' + encodeURIComponent('दिल्ली') }), res);
+    const [providerUrl] = fetchMock.mock.calls[0] ?? [];
+    expect(new URL(providerUrl ?? '').searchParams.get('q')).toBe('दिल्ली');
+    expect(getResult().json()).toEqual({
+      suggestions: [{ name: 'दिल्ली', country: 'IN', state: 'Delhi', label: 'दिल्ली, Delhi', lat: 28.61, lon: 77.21 }],
+    });
+    vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
+  });
+
 });

@@ -1,3 +1,4 @@
+import { setTimeout as delay } from 'node:timers/promises';
 import { fetchWithTimeout } from './_utils.js';
 import { parseGeminiPlan } from './_planValidation.js';
 
@@ -8,15 +9,18 @@ function isTimeout(error: unknown): boolean {
   return error instanceof Error && (error.name === 'TimeoutError' || error.name === 'AbortError');
 }
 
-async function attemptPlan(url: string, body: string) {
+async function attemptPlan(url: string, body: string, disconnect: AbortSignal) {
+  disconnect.throwIfAborted();
   let response: Response;
   try {
     response = await fetchWithTimeout(url, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body,
-    }, TIMEOUT_PER_ATTEMPT_MS);
+      signal: AbortSignal.any([disconnect, AbortSignal.timeout(TIMEOUT_PER_ATTEMPT_MS)]),
+    });
   } catch (error) {
+    disconnect.throwIfAborted();
     if (isTimeout(error)) {
       return { status: 504, message: 'AI provider response timed out.', retry: true } as const;
     }
@@ -38,6 +42,7 @@ async function attemptPlan(url: string, body: string) {
   try {
     raw = await response.json();
   } catch (error) {
+    disconnect.throwIfAborted();
     if (isTimeout(error)) {
       return { status: 504, message: 'AI provider response timed out.', retry: true } as const;
     }
@@ -49,9 +54,9 @@ async function attemptPlan(url: string, body: string) {
   return { status: 502, message: parsed.error, retry: false } as const;
 }
 
-export async function fetchGeminiPlan(url: string, body: string) {
-  const first = await attemptPlan(url, body);
+export async function fetchGeminiPlan(url: string, body: string, disconnect: AbortSignal) {
+  const first = await attemptPlan(url, body, disconnect);
   if (!first.retry) return first;
-  await new Promise((resolve) => setTimeout(resolve, RETRY_DELAY_MS));
-  return attemptPlan(url, body);
+  await delay(RETRY_DELAY_MS, undefined, { signal: disconnect });
+  return attemptPlan(url, body, disconnect);
 }

@@ -1,28 +1,7 @@
-import { z } from 'zod';
+import { PlanResponseSchema } from '../../../../shared/aiPlan.js';
 import type { DayPlan, PlanItem, PlanRequestBody } from '@/types';
 
-/**
- * Strict Zod validation schemas for AI-generated and fallback daily plans.
- */
-export const PlanCategorySchema = z.preprocess(
-  (val) => (typeof val === 'string' ? val.trim().toLowerCase() : val),
-  z.enum(['routines', 'indoor hacks', 'greener alternatives'])
-);
-
-export const PlanItemSchema = z.object({
-  id: z
-    .unknown()
-    .optional()
-    .transform((v) => (typeof v === 'string' && v.trim() ? v.trim() : Math.random().toString(36).substring(2, 9))),
-  title: z.string().min(1, 'Title is required'),
-  detail: z.string().min(1, 'Detail is required'),
-  impact: z.string().min(1, 'Impact description is required'),
-  category: PlanCategorySchema,
-});
-
-export const PlanResponseSchema = z.object({
-  items: z.array(PlanItemSchema).min(1, 'Must provide at least 1 item'),
-});
+export { PlanResponseSchema };
 
 /**
  * In-memory 5-minute plan cache to eliminate duplicate AI generation latency.
@@ -109,7 +88,7 @@ export async function fetchDayPlan(req: PlanRequestBody, signal?: AbortSignal): 
     date: new Date().toISOString().split('T')[0] ?? 'Today',
     city: req.city,
     aqi: req.aqi,
-    items: items.slice(0, 8),
+    items,
     planType: 'ai-generated',
     isFallback: false,
   };

@@ -28,21 +28,21 @@ describe('Deterministic Impact Model', () => {
       title: 'Run HEPA Air Purifier',
       detail: 'Keep running in bedroom and living area',
       impact: 'Reduces fine particles',
-      category: 'indoor hacks',
+      category: 'indoor',
     },
     {
       id: 'item-2',
       title: 'Align Outdoor Chores to Best Window',
       detail: 'Shift tasks to 2:00 PM – 4:00 PM',
       impact: 'Avoids heavy smog peak',
-      category: 'routines',
+      category: 'routine',
     },
     {
       id: 'item-3',
       title: 'Drink Herbal Tea',
       detail: 'Stay hydrated with warm water',
       impact: 'Throat hydration',
-      category: 'indoor hacks',
+      category: 'indoor',
     },
   ];
 
@@ -66,12 +66,12 @@ describe('Deterministic Impact Model', () => {
 
     // Verify distinct, non-repeating impact copy across diverse plan actions
     const n95Mask = computeItemImpact(
-      { id: 'item-m', title: 'Wear N95 Mask Outdoors', detail: 'Ensure tight seal over nose', impact: '', category: 'routines' },
+      { id: 'item-m', title: 'Wear N95 Mask Outdoors', detail: 'Ensure tight seal over nose', impact: '', category: 'routine' },
       'Very Poor',
       mockHousehold
     );
     const asthmaInhaler = computeItemImpact(
-      { id: 'item-a', title: 'Keep Asthma Inhalers Accessible', detail: 'Carry rescue spacer', impact: '', category: 'routines' },
+      { id: 'item-a', title: 'Keep Asthma Inhalers Accessible', detail: 'Carry rescue spacer', impact: '', category: 'routine' },
       'Very Poor',
       { ...mockHousehold, hasAsthma: true }
     );
@@ -80,24 +80,24 @@ describe('Deterministic Impact Model', () => {
     expect(asthmaInhaler.line).toContain('inhaler');
 
     const windowSeal = computeItemImpact(
-      { id: 'item-w', title: 'Keep Windows Tightly Shut', detail: 'Prevent ingress', impact: '', category: 'indoor hacks' },
+      { id: 'item-w', title: 'Keep Windows Tightly Shut', detail: 'Prevent ingress', impact: '', category: 'indoor' },
       'Very Poor',
       mockHousehold
     );
     const draftGuard = computeItemImpact(
-      { id: 'item-d', title: 'Place Towel Under Door Draft', detail: 'Block ground gaps', impact: '', category: 'indoor hacks' },
+      { id: 'item-d', title: 'Place Towel Under Door Draft', detail: 'Block ground gaps', impact: '', category: 'indoor' },
       'Very Poor',
       mockHousehold
     );
     expect(windowSeal.line).not.toBe(draftGuard.line);
 
     const wetMop = computeItemImpact(
-      { id: 'item-mp', title: 'Wet Mop Floors Twice Daily', detail: 'Trap settled particles', impact: '', category: 'indoor hacks' },
+      { id: 'item-mp', title: 'Wet Mop Floors Twice Daily', detail: 'Trap settled particles', impact: '', category: 'indoor' },
       'Very Poor',
       mockHousehold
     );
     const dampCloth = computeItemImpact(
-      { id: 'item-dc', title: 'Wipe Sills with Damp Microfiber Cloth', detail: 'Lift surface film', impact: '', category: 'indoor hacks' },
+      { id: 'item-dc', title: 'Wipe Sills with Damp Microfiber Cloth', detail: 'Lift surface film', impact: '', category: 'indoor' },
       'Very Poor',
       mockHousehold
     );
@@ -134,7 +134,7 @@ describe('Deterministic Impact Model', () => {
 
 const household: Household = { adults: 0, children: 0, elders: 0, hasAsthma: false, hasPurifier: false };
 const item = (title: string, detail = 'Follow this action.'): PlanItem =>
-  ({ id: title, title, detail, impact: '', category: 'indoor hacks' });
+  ({ id: title, title, detail, impact: '', category: 'indoor' });
 const examples = [
   ['Strict Window Opening Schedule', 'Run the fan.', 'High', 'Timed window opening', 'lowest-AQI'],
   ['Kitchen Ventilation', 'Open windows briefly.', 'Medium', 'Kitchen ventilation', 'during cooking'],
@@ -171,8 +171,8 @@ describe('action-specific impact and score boundaries', () => {
     expect(MITIGATION_CAP).toBe(35);
     expect(MITIGATION_WEIGHTS).toMatchObject({ High: 4, Medium: 2, Comfort: 0 });
     expect([score(500, [high]), score(500, [medium]), score(500, [comfort])]).toEqual([56, 58, 60]);
-    expect(score(500, Array.from({ length: 9 }, () => high))).toBe(25);
-    expect(score(500, Array.from({ length: 8 }, () => high))).toBe(28);
+    expect(score(500, Array.from({ length: 9 }, (_, index) => ({ ...high, detail: String(index) })))).toBe(25);
+    expect(score(500, Array.from({ length: 8 }, (_, index) => ({ ...high, detail: String(index) })))).toBe(28);
     expect(score(0, [high])).toBe(5);
     const computed = computeItemImpact(high, 'Very Poor', household);
     expect(score(500, [{ ...high, computedImpact: computed }])).toBe(score(500, [high]));
@@ -188,4 +188,21 @@ describe('action-specific impact and score boundaries', () => {
     expect(RISK_THRESHOLDS).toEqual({ Moderate: 25, Elevated: 45, High: 65, Severe: 80 });
     expect(generateDaySummary(aqi, 'Very Poor', profile, [])).toMatchObject({ exposureScore: score, riskCategory: expected });
   });
+});
+
+
+it('matches a singular bus and its plural as shared transit', () => {
+  for (const title of ['Take the bus', 'Use electric buses']) {
+    expect(computeItemImpact(item(title), 'Poor', household)).toMatchObject({
+      level: 'Medium', ruleTrace: expect.stringContaining('public transit'),
+    });
+  }
+});
+
+it('credits an identical action once regardless of its ID, spacing, or case', () => {
+  const action = item('Wear N95', 'Before leaving');
+  const duplicate = { ...action, id: 'duplicate', title: '  WEAR  N95  ', detail: 'BEFORE LEAVING' };
+  const score = (items: PlanItem[]) => computeDailyExposureScore(500, 'Severe', household, items);
+  expect(score([action, duplicate])).toBe(score([action]));
+  expect(score([action, item('Use a range hood')])).toBeLessThan(score([action]));
 });

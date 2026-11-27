@@ -132,7 +132,7 @@ const rules: readonly Rule[] = [
     level: 'Medium',
   },
   {
-    match: /\b(?:buses?|public\s+transport|shared\s+transit)\b/,
+    match: /\b(?:bus(?:es)?|public\s+transport|shared\s+transit)\b/,
     trace: 'Commuter public transit exposure reduction',
     line: 'Taking shared transit reduces emissions per passenger.',
     level: 'Medium',

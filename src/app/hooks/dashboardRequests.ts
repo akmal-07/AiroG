@@ -1,3 +1,4 @@
+import { forecastAvailability } from '../../../shared/forecastAvailability.js';
 import type { AqiFetchResult, DayPlan, Household } from '@/types';
 import type { Coordinates } from '../../../shared/suggestion';
 
@@ -8,6 +9,7 @@ interface CityRequest {
 
 export interface DashboardRequestState {
   readonly activeCity: string;
+  readonly activeCoordinates?: Coordinates;
   readonly loadingAqi: boolean;
   readonly aqiError: string | null;
   readonly aqiResult: AqiFetchResult | null;
@@ -93,7 +95,7 @@ export function createDashboardRequests(initial: DashboardRequestState, deps: Da
     const request = new AbortController();
     cityRequest = request;
     update({
-      activeCity: name, aqiResult: null, aqiError: null, loadingAqi: true,
+      activeCity: name, activeCoordinates: coordinates, aqiResult: null, aqiError: null, loadingAqi: true,
       plan: null, planError: null, loadingPlan: true,
       liveAnnouncement: `Fetching air quality data for ${name}...`,
     });
@@ -102,9 +104,11 @@ export function createDashboardRequests(initial: DashboardRequestState, deps: Da
       const aqiResult = await deps.fetchAqi(name, coordinates, request.signal);
       if (cityRequest !== request) return;
       const { city, aqi, category } = aqiResult.reading;
+      const { windowText, peakHour } = aqiResult.bestWindow;
+      const forecast = forecastAvailability(windowText, peakHour);
       update({
         aqiResult, activeCity: city, loadingAqi: false,
-        liveAnnouncement: `Air quality updated for ${city}. AQI is ${aqi}, ${category}. Best window is ${aqiResult.bestWindow.windowText}.`,
+        liveAnnouncement: `Air quality updated for ${city}. AQI is ${aqi}, ${category}.${forecast.window ? ' Best forecast window is ' + windowText + ' IST.' : ''}`,
       });
       void refreshPlan(false);
     } catch (error) {
@@ -121,7 +125,7 @@ export function createDashboardRequests(initial: DashboardRequestState, deps: Da
     cancelPlan();
     deps.persistHousehold(household);
     const { aqiResult, plan } = state;
-    update({ household });
+    update({ household, ...(aqiResult && { loadingPlan: true, planError: null }) });
     if (!aqiResult) return;
 
     if (plan) {

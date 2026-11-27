@@ -10,6 +10,7 @@ describe('fetchAqi 5-Minute Session Cache Lifecycle', () => {
 
   afterEach(() => {
     vi.useRealTimers();
+    vi.unstubAllGlobals();
   });
 
   const mockSuccessfulApiResponse = {
@@ -17,7 +18,7 @@ describe('fetchAqi 5-Minute Session Cache Lifecycle', () => {
     aqi: 145,
     pm25: 55,
     pm10: 120,
-    forecast: [],
+    forecast: [{ time: '2026-01-01T00:00:00Z', aqi: 145 }],
   };
 
   it('serves repeated requests for the same city inside TTL with only 1 fetch call', async () => {
@@ -70,7 +71,7 @@ describe('fetchAqi 5-Minute Session Cache Lifecycle', () => {
           aqi: 150,
           pm25: 60,
           pm10: 130,
-          forecast: [],
+          forecast: [{ time: '2026-01-01T00:00:00Z', aqi: 145 }],
         }),
       });
     });
@@ -116,6 +117,35 @@ describe('fetchAqi 5-Minute Session Cache Lifecycle', () => {
     await expect(fetchAqiData('Delhi', undefined, controller.signal)).rejects.toMatchObject({ name: 'AbortError' });
     await expect(fetchAqiData('Delhi')).resolves.toMatchObject({ isDemo: false, reading: { aqi: 80 } });
     expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+
+  it('does not cache demo AQI and recovers on the next successful request', async () => {
+    const fetchMock = vi.fn().mockResolvedValueOnce(Response.json({ city: 'Delhi' }))
+      .mockResolvedValueOnce(Response.json({ ...mockSuccessfulApiResponse, city: 'Delhi' }));
+    vi.stubGlobal('fetch', fetchMock);
+    const { fetchAqiData } = await import('../api/fetchAqi');
+    await expect(fetchAqiData('Delhi')).resolves.toMatchObject({ isDemo: true, reading: { aqi: 312 } });
+    await expect(fetchAqiData('Delhi')).resolves.toMatchObject({ isDemo: false, reading: { aqi: 145 } });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it('does not return a Delhi sample for a different place with the same name', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(Response.json({}, { status: 404 })));
+    const { fetchAqiData } = await import('../api/fetchAqi');
+    await expect(fetchAqiData('Delhi', { lat: 42, lon: -74 })).rejects.toThrow('not found');
+    await expect(fetchAqiData('Delhi, New York')).rejects.toThrow('not found');
+  });
+
+  it('evicts the oldest location when the cache reaches 30 readings', async () => {
+    const fetchMock = vi.fn(async () => Response.json(mockSuccessfulApiResponse));
+    vi.stubGlobal('fetch', fetchMock);
+    const { fetchAqiData } = await import('../api/fetchAqi');
+    for (let index = 0; index <= 30; index++) await fetchAqiData('Jaipur', { lat: index, lon: 76 });
+    await fetchAqiData('Jaipur', { lat: 30, lon: 76 });
+    expect(fetchMock).toHaveBeenCalledTimes(31);
+    await fetchAqiData('Jaipur', { lat: 0, lon: 76 });
+    expect(fetchMock).toHaveBeenCalledTimes(32);
   });
 
 });

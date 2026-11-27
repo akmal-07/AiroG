@@ -37,7 +37,12 @@ export function computeDailyExposureScore(
   let mitigations = 0;
   if (household.hasPurifier) mitigations += 12;
 
+  const normalize = (text: string) => text.trim().toLowerCase().replace(/\s+/g, ' ');
+  const actions = new Set<string>();
   for (const item of items) {
+    const action = JSON.stringify([normalize(item.title), normalize(item.detail)]);
+    if (actions.has(action)) continue;
+    actions.add(action);
     const impact = item.computedImpact ?? computeItemImpact(item, category, household);
     mitigations += MITIGATION_WEIGHTS[impact.level];
   }
@@ -69,14 +74,14 @@ export function generateDayHeadline(
     if (household.elders > 0) {
       return 'Today is a stay-indoors day for elderly family members.';
     }
-    return 'Heavy winter smog today; keep outdoor exposure restricted strictly to the afternoon window.';
+    return 'Heavy winter smog today; keep outdoor exposure limited to essential activities when outdoor air is cleaner.';
   }
 
   if (category === 'Poor') {
     if (household.children > 0 || household.hasAsthma) {
       return 'Poor air quality today; limit outdoor exercise for children and sensitive individuals.';
     }
-    return 'Poor air quality today; shift strenuous outdoor errands to the cleanest midday window.';
+    return 'Poor air quality today; shift strenuous outdoor errands to the cleanest available forecast window.';
   }
 
   if (category === 'Moderate') {

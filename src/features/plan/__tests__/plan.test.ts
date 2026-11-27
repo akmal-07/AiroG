@@ -1,7 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import {
   PlanResponseSchema,
-  PlanItemSchema,
   clearPlanCache,
   fetchDayPlan,
 } from '../api/plan';
@@ -52,15 +51,15 @@ describe('Deterministic Plan Fallback Engine', () => {
     expect(plan.items.length).toBeLessThanOrEqual(8);
 
     const categories = new Set(plan.items.map((i) => i.category));
-    expect(categories.has('routines')).toBe(true);
-    expect(categories.has('indoor hacks')).toBe(true);
-    expect(categories.has('greener alternatives')).toBe(true);
+    expect(categories.has('routine')).toBe(true);
+    expect(categories.has('indoor')).toBe(true);
+    expect(categories.has('low_emission')).toBe(true);
   });
 
   it('schedules outdoor routines specifically inside the best window', () => {
     const plan = generateRuleBasedPlan(mockRequest);
     const outdoorItem = plan.items.find(
-      (i) => i.title.toLowerCase().includes('outdoor') || i.category === 'routines'
+      (i) => i.title.toLowerCase().includes('outdoor') || i.category === 'routine'
     );
 
     expect(outdoorItem).toBeDefined();
@@ -100,51 +99,36 @@ describe('Zod Schema Validation', () => {
     vi.restoreAllMocks();
   });
 
-  it('validates compliant 5-8 item plan payloads', () => {
-    const validPayload = {
-      items: [
-        { id: '1', title: 'Action 1', detail: 'Detail 1', impact: 'Plain impact 1', category: 'routines' },
-        { id: '2', title: 'Action 2', detail: 'Detail 2', impact: 'Plain impact 2', category: 'routines' },
-        { id: '3', title: 'Action 3', detail: 'Detail 3', impact: 'Plain impact 3', category: 'indoor hacks' },
-        { id: '4', title: 'Action 4', detail: 'Detail 4', impact: 'Plain impact 4', category: 'indoor hacks' },
-        { id: '5', title: 'Action 5', detail: 'Detail 5', impact: 'Plain impact 5', category: 'greener alternatives' },
-      ],
-    };
+  const validItems = ['routine', 'indoor', 'low_emission', 'routine', 'indoor'].map((category, index) => ({
+    id: 'duplicate',
+    title: ' Action ' + index + ' ',
+    detail: ' Details ',
+    impact: ' Reduces exposure ',
+    category,
+  }));
 
-    const parsed = PlanResponseSchema.safeParse(validPayload);
-    expect(parsed.success).toBe(true);
+  it('trims five items and assigns deterministic IDs regardless of provider IDs', () => {
+    const parsed = PlanResponseSchema.parse({ items: validItems });
+    expect(parsed.items[0]).toEqual({
+      id: 'action-1', title: 'Action 0', detail: 'Details', impact: 'Reduces exposure', category: 'routine',
+    });
+    expect(new Set(parsed.items.map((item) => item.id)).size).toBe(5);
+    expect(parsed).toEqual(PlanResponseSchema.parse(parsed));
   });
 
-  it('rejects plans with empty items array', () => {
-    const invalidPayload = {
-      items: [],
-    };
-    const parsed = PlanResponseSchema.safeParse(invalidPayload);
-    expect(parsed.success).toBe(false);
+  it.each([0, 1, 4, 6])('rejects %i items', (length) => {
+    const items = Array.from({ length }, (_, index) => validItems[index % validItems.length]);
+    expect(PlanResponseSchema.safeParse({ items }).success).toBe(false);
   });
 
-  it('tolerates category capitalization and generates missing IDs', () => {
-    const payload = {
-      items: [
-        { title: 'Action 1', detail: 'Detail 1', impact: 'Impact 1', category: 'Routines ' },
-      ],
-    };
-    const parsed = PlanResponseSchema.safeParse(payload);
-    expect(parsed.success).toBe(true);
-    expect(parsed.data?.items[0]?.category).toBe('routines');
-    expect(parsed.data?.items[0]?.id).toBeDefined();
-  });
-
-  it('rejects unrecognized plan categories', () => {
-    const invalidItem = {
-      id: '1',
-      title: 'Action',
-      detail: 'Detail',
-      impact: 'Impact',
-      category: 'medical-intervention',
-    };
-    const parsed = PlanItemSchema.safeParse(invalidItem);
-    expect(parsed.success).toBe(false);
+  it.each([
+    { category: 'routine' },
+    { category: 'medical-intervention' },
+    { title: '   ' },
+    { detail: 'a'.repeat(301) },
+  ])('rejects invalid contract fields %j', (override) => {
+    const items = validItems.map((item) => item.category === 'low_emission' ? { ...item, ...override } : item);
+    expect(PlanResponseSchema.safeParse({ items }).success).toBe(false);
   });
 
   it('verifies a realistic gemini-3.5-flash-lite response parses cleanly through fetchDayPlan as an AI-tailored plan', async () => {
@@ -155,35 +139,35 @@ describe('Zod Schema Validation', () => {
           title: 'Morning Window Seal',
           detail: 'Keep external windows shut during the early morning cold inversion.',
           impact: 'Prevents high particulate infiltration into the home.',
-          category: 'routines',
+          category: 'routine',
         },
         {
           id: 'gemini-2',
           title: 'Afternoon Errand Run',
           detail: 'Schedule quick grocery trips between 1:00 PM and 3:00 PM.',
           impact: 'Takes advantage of the lower afternoon smog band.',
-          category: 'routines',
+          category: 'routine',
         },
         {
           id: 'gemini-3',
           title: 'HEPA Purifier Scheduling',
           detail: 'Run the mechanical filter on auto mode in the living room.',
           impact: 'Continuously scrubs airborne particulates indoors.',
-          category: 'indoor hacks',
+          category: 'indoor',
         },
         {
           id: 'gemini-4',
           title: 'Damp Mopping',
           detail: 'Wet mop floors rather than sweeping with a broom.',
           impact: 'Avoids resuspending settled dust.',
-          category: 'indoor hacks',
+          category: 'indoor',
         },
         {
           id: 'gemini-5',
           title: 'Shared Transit Commute',
           detail: 'Take the metro instead of an open three-wheeler.',
           impact: 'Reduces direct roadway exhaust exposure.',
-          category: 'greener alternatives',
+          category: 'low_emission',
         },
       ],
     };
@@ -216,15 +200,7 @@ describe('Zod Schema Validation', () => {
         ok: true,
         status: 200,
         json: async () => ({
-          items: [
-            {
-              id: 'cached-1',
-              title: 'Sealed Windows',
-              detail: 'Keep shut in morning.',
-              impact: 'Cuts soot',
-              category: 'routines',
-            },
-          ],
+          items: validItems,
         }),
       });
     });
@@ -239,7 +215,7 @@ describe('Zod Schema Validation', () => {
       const plan2 = await fetchDayPlan(mockRequest);
       expect(plan2.planType).toBe('ai-generated');
       expect(fetchCount).toBe(1); // Still 1! Cache hit!
-      expect(plan2.items[0]?.title).toBe('Sealed Windows');
+      expect(plan2.items[0]?.title).toBe('Action 0');
 
       // 3. Fallback plans must NOT be cached
       clearPlanCache();
@@ -262,4 +238,18 @@ describe('Zod Schema Validation', () => {
       globalThis.fetch = originalFetch;
     }
   });
+});
+
+
+it('only names elders in an elders-only fallback and skips unavailable forecast timing', () => {
+  const plan = generateRuleBasedPlan({
+    ...mockRequest,
+    household: { ...mockRequest.household, children: 0 },
+    bestWindow: { ...mockRequest.bestWindow, windowText: 'Forecast window unavailable' },
+    peak: { ...mockRequest.peak, hour: 'Unavailable' },
+  });
+  const vulnerable = plan.items.find((item) => item.id === 'rb-routine-vulnerable');
+  expect(vulnerable?.detail).toContain('elders');
+  expect(vulnerable?.detail).not.toMatch(/child|playtime/i);
+  expect(plan.items.map((item) => item.detail).join(' ')).not.toMatch(/unavailable|\d:\d/i);
 });

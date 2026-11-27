@@ -38,15 +38,13 @@ The AI is never allowed to invent a number, and unvalidated AI output is never r
 
 ---
 
-## 2. Implementing CPCB NAQI Math (Why US-EPA Breaks in India)
+## 2. A PM-Based AQI Estimate on the CPCB Scale
 
-Global air quality APIs (including OpenWeather) frequently report air pollution on a simplified 1–5 scale based on US EPA guidelines. In India, this scale misleads users because the Central Pollution Control Board (CPCB) National Air Quality Index (NAQI) uses different breakpoint curves tailored to subcontinent particulate concentrations.
-
-In AiroG, we discard OpenWeather's 1–5 scale and compute CPCB sub-indices directly from 24-hour $PM_{2.5}$ and $PM_{10}$ concentrations using piecewise linear interpolation:
+AiroG uses available OpenWeather PM2.5 and PM10 readings and applies CPCB breakpoints with piecewise linear interpolation. Official NAQI uses pollutant averaging periods and minimum pollutant coverage. The dashboard identifies the result as a particulate-based estimate.
 
 $$I_p = \frac{I_{hi} - I_{lo}}{B_{hi} - B_{lo}} \times (C_p - B_{lo}) + I_{lo}$$
 
-$$\text{Overall AQI} = \max\Big(\text{SubIndex}(PM_{2.5}), \text{SubIndex}(PM_{10})\Big)$$
+$$\text{PM-based AQI estimate} = \max\Big(\text{SubIndex}(PM_{2.5}), \text{SubIndex}(PM_{10})\Big)$$
 
 ### CPCB Breakpoint Mapping in TypeScript:
 ```typescript
@@ -67,7 +65,7 @@ const PM25_BREAKPOINTS: readonly Breakpoint[] = [
 ];
 ```
 
-When tested with Delhi's typical winter smog scenario ($PM_{2.5} = 135.3\,\mu\text{g/m}^3, PM_{10} = 275.0\,\mu\text{g/m}^3$), our engine deterministically yields:
+When tested with the Delhi demo fixture ($PM_{2.5} = 135.3\,\mu\text{g/m}^3, PM_{10} = 275.0\,\mu\text{g/m}^3$), our engine deterministically yields:
 $$I_{PM2.5} = \frac{400 - 301}{250 - 121} \times (135.3 - 121) + 301 = \frac{99}{129} \times 14.3 + 301 = 311.97 \approx 312$$
 Matching the CPCB **Very Poor** band exactly.
 
@@ -77,39 +75,7 @@ Matching the CPCB **Very Poor** band exactly.
 
 Most air quality apps treat the day as a single flat number. In reality, winter smog exhibits dramatic diurnal fluctuations. During winter nights, surface cooling causes a **thermal inversion layer**, trapping pollutants close to the ground; peak smog typically occurs between 7:00 PM and 10:00 PM. By 1:00 PM to 4:00 PM, midday solar radiation warms the surface, breaking the inversion and temporarily dropping particulate levels.
 
-AiroG leverages this phenomenon algorithmically:
-```typescript
-export function findBestOutdoorWindow(forecast: readonly ForecastHour[]): OutdoorWindowInfo {
-  // 1. Identify peak smog hour
-  let peakIndex = 0;
-  let maxAqi = -1;
-  for (let i = 0; i < forecast.length; i++) {
-    if (forecast[i]!.aqi > maxAqi) {
-      maxAqi = forecast[i]!.aqi;
-      peakIndex = i;
-    }
-  }
-
-  // 2. Locate lowest-AQI contiguous 2-hour window [i, i + 1]
-  let bestStartIndex = 0;
-  let minWindowSum = Infinity;
-  for (let i = 0; i <= forecast.length - 2; i++) {
-    const sum = forecast[i]!.aqi + forecast[i + 1]!.aqi;
-    if (sum < minWindowSum) {
-      minWindowSum = sum;
-      bestStartIndex = i;
-    }
-  }
-  
-  return {
-    windowText: `${formatTimeLabel(forecast[bestStartIndex]!.time)} – ${formatTimeLabel(forecast[bestStartIndex + 1]!.time)}`,
-    averageAqi: Math.round(minWindowSum / 2),
-    peakHour: formatTimeLabel(forecast[peakIndex]!.time),
-    peakAqi: Math.round(forecast[peakIndex]!.aqi),
-    // ...
-  };
-}
-```
+AiroG sorts forecast samples by timestamp and compares pairs exactly one hour apart. It displays the two-hour interval with the lowest average estimate, with both endpoints labeled in IST. Gaps cannot form a window, and a single sample does not establish a window or peak.
 
 The Gemini prompt asks the model to schedule outdoor errands inside the calculated window, for example:
 > *“Schedule essential errands strictly between 2:00 PM – 4:00 PM when particulate levels dip to ~235 AQI.”*
@@ -121,26 +87,21 @@ The Gemini prompt asks the model to schedule outdoor errands inside the calculat
 A serverless proxy (`/api/plan`) invokes Google Gemini 3.5 Flash-Lite with strict formatting instructions. But LLMs can hallucinate malformed JSON or drop categories. 
 
 AiroG uses a 3-tier safety net:
-1. **Zod Schema Gate:**
-   ```typescript
-   export const PlanResponseSchema = z.object({
-     items: z.array(PlanItemSchema).min(1, 'Must provide at least 1 item'),
-   });
-   ```
+1. **Shared Zod contract.** Both the API and browser validate exactly five bounded actions covering `routine`, `indoor`, and `low_emission`. `shared/aiPlan.ts` normalizes the text and assigns deterministic IDs.
 2. **One-Shot Retry:** The server retries transient provider failures. The client retries once when an HTTP 200 response fails client validation.
-3. **Local Rule-Based Fallback:** If the retry fails or the user is offline or the service is unavailable, `generateRuleBasedPlan()` deterministically constructs a plan matching the AQI band and household profile, labeled with an honest `"standard plan"` badge.
+3. **Local Rule-Based Fallback:** If the AI service remains unavailable and the required app assets are loaded, `generateRuleBasedPlan()` deterministically constructs a plan matching the AQI band and household profile, labeled with an honest `"standard plan"` badge.
 
 ---
 
 ## 5. The Deterministic 0–100 Exposure Model
 
-Instead of inventing fake percentages (e.g. *"Reduces asthma risk by 38%"*), AiroG calculates an idempotent **Daily Exposure Score (0–100)**:
+Instead of inventing fake percentages (e.g. *"Reduces asthma risk by 38%"*), AiroG calculates a **Daily Exposure Score (0–100)** that estimates exposure if the plan is followed.
 
 $$\text{Score} = \text{EnvironmentalLoad}_{(0-60)} + \text{Vulnerability}_{(0-34)} - \text{Mitigations}_{(0-35)}$$
 
 - **Environmental Load:** Direct scaling of the CPCB AQI up to 60 points.
 - **Vulnerability Additions:** Children (+8), Elders (+8), Asthma (+14), Adults (+4 when present).
-- **Active Mitigations:** Mechanical HEPA purifier (-12), High-impact actions (-4 each), and Medium-impact actions (-2 each). Total mitigation is capped at 35 points and the score has a floor of 5.
+- **Modeled Mitigations:** Mechanical HEPA purifier (-12), distinct High-impact actions (-4 each), and distinct Medium-impact actions (-2 each). Total mitigation is capped at 35 points and the score has a floor of 5.
 
 Furthermore, non-exposure actions (such as drinking warm water) are tagged with radical honesty:
 > **Impact:** *“Comfort, not exposure.”*
@@ -150,26 +111,26 @@ And every summary includes our transparent methodology disclosure:
 
 ---
 
-## 6. Optimization: Slashing Initial Bundle to 179.44 kB (-35.9% Reduction)
+## 6. Optimization: Slashing Initial Bundle to 180.70 kB (-35.5% Reduction)
 
 In Challenge 05, our bundle efficiency score was 80/100 because heavy dependencies were compiled directly into the root bundle.
 
 In AiroG, we implemented aggressive architectural code splitting:
 1. **Lazy Loading Below the Fold:** The entire plan presentation layer (`PlanSection.tsx` and `PlanCard.tsx`) is wrapped in `React.lazy()` and `<Suspense>`.
 2. **Dynamic Logic Import:** `src/features/plan/api/plan.ts` (which imports `zod`) is imported dynamically (`await import('@/features/plan/api/plan')`) only when a plan calculation is triggered.
-3. **5-Minute In-Memory Session Cache:** In `fetchAqiData()`, cities searched within the last 5 minutes return cached data instantly, eliminating redundant network traffic.
+3. **5-Minute In-Memory Session Cache:** Live readings with forecast data can be reused. Demo mode works without API keys once the required app assets have loaded.
 
 ### The Measurements:
 - **Before Optimization:** `index-*.js` = **279.98 kB** (84.81 kB gzip)
-- **After Optimization:** `index-*.js` = **179.44 kB** (57.20 kB gzip)
-- **Net Reduction:** **-100.54 kB (-35.9%)** (under the 183,500-byte raw entry limit enforced by `scripts/check-bundle.mjs`)
-- **Lazy Plan Engine Chunk:** 84.60 kB (loaded asynchronously)
+- **After Optimization:** `index-*.js` = **180.70 kB** (57.89 kB gzip)
+- **Net Reduction:** **-99.28 kB (-35.5%)** (under the 183,500-byte raw entry limit enforced by `scripts/check-bundle.mjs`)
+- **Plan chunks:** `plan-*.js` is 84.52 kB (24.96 kB gzip). `PlanSection-*.js` is 15.05 kB (4.64 kB gzip). See the [full chunk breakdown](../README.md#3-performance--bundle-efficiency).
 
 ---
 
 ## 7. Testing & Verification
 
-AiroG includes a full Vitest test suite (`npm test`) covering **135 passing tests across 14 files**. The [README lists each file and count](../README.md#8-test-suite-summary). Coverage includes:
+AiroG includes a full Vitest test suite (`npm test`) covering **181 passing tests across 17 files**. The [README lists each file and count](../README.md#8-test-suite-summary). Coverage includes:
 - Serverless API handlers (`api/_utils.ts`, `api/aqi.ts`, `api/suggest.ts`, `api/plan.ts`) with origin allowlisting and minimal thinking level.
 - CPCB piecewise interpolation accuracy (including the Delhi AQI 312 benchmark).
 - Diurnal forecast window detection and in-memory cache TTL.

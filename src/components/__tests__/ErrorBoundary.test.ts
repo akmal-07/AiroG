@@ -1,3 +1,4 @@
+import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, it, expect, vi } from 'vitest';
 import React from 'react';
 import { ErrorBoundary, ErrorFallback } from '../ErrorBoundary';
@@ -59,4 +60,13 @@ describe('ErrorBoundary & ErrorFallback unit tests', () => {
     const rendered = boundary.render();
     expect(rendered).toBe(child);
   });
+});
+
+
+it('offers a reload for a failed import without exposing raw failure details', () => {
+  const error = new Error('Failed to fetch dynamically imported module: /private-debug-name.js');
+  const html = renderToStaticMarkup(React.createElement(ErrorFallback, { error, onRetry: vi.fn() }));
+  expect(html).toContain('Try Again');
+  expect(html).toContain('Reload Page');
+  expect(html).not.toContain('/private-debug-name.js');
 });

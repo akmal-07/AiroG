@@ -1,3 +1,4 @@
+import { forecastAvailability } from '../../../../shared/forecastAvailability.js';
 import React from 'react';
 import { AqiBadge } from './AqiBadge';
 import { formatTimeLabel } from '../utils/forecastWindow';
@@ -13,8 +14,7 @@ export interface AqiHeroCardProps {
  */
 export const AqiHeroCard: React.FC<AqiHeroCardProps> = ({ aqiResult }) => {
   const { reading, bestWindow, isDemo } = aqiResult;
-  const hasForecast = reading.forecast?.length !== 0 && bestWindow.peakHour !== 'Unavailable';
-  const singleHour = hasForecast && bestWindow.startHour === bestWindow.endHour;
+  const forecast = forecastAvailability(bestWindow.windowText, bestWindow.peakHour);
   const formattedTime = `${formatTimeLabel(reading.updatedAt)} IST`;
 
   return (
@@ -49,10 +49,10 @@ export const AqiHeroCard: React.FC<AqiHeroCardProps> = ({ aqiResult }) => {
           </div>
           <p className="text-xs sm:text-sm text-label-secondary mt-1 flex flex-wrap items-center gap-x-2 gap-y-1">
             <span className="font-medium text-label-primary">
-              {isDemo ? 'Demo: Curated CPCB Dataset' : 'Live: OpenWeatherMap \u00B7 CPCB NAQI'}
+              {isDemo ? 'Demo: Curated CPCB Dataset' : 'OpenWeatherMap · PM AQI estimate (CPCB scale)'}
             </span>
             <span aria-hidden="true">&bull;</span>
-            <span>Updated{' '}{formattedTime}</span>
+            <span>{isDemo ? 'Sample scenario · ' + reading.updatedAt : reading.updatedAt ? 'Observed ' + formattedTime : 'Observation time unavailable'}</span>
           </p>
         </div>
 
@@ -101,14 +101,14 @@ export const AqiHeroCard: React.FC<AqiHeroCardProps> = ({ aqiResult }) => {
         <div className="flex flex-col justify-between rounded-2xl border border-hairline bg-nested p-5 transition-all">
           <div className="flex items-center gap-1.5 text-xs font-semibold text-emerald-800 dark:text-emerald-300">
             <span className="h-2 w-2 rounded-full bg-emerald-600 shrink-0" aria-hidden="true" />
-            <span>{singleHour ? 'Hourly Forecast' : 'Best Window Today'}</span>
+            <span>{forecast.single ? 'Hourly Forecast' : 'Best Forecast Window (IST)'}</span>
           </div>
           <div className="my-3 text-lg font-semibold tracking-tight text-label-primary">
-            {hasForecast ? bestWindow.windowText : 'Forecast window unavailable'}
+            {(forecast.window || forecast.single) ? bestWindow.windowText : 'Forecast window unavailable'}
           </div>
-          {hasForecast && (
+          {(forecast.window || forecast.single) && (
             <p className="text-xs text-label-secondary leading-relaxed">
-              {singleHour
+              {forecast.single
                 ? 'Only forecast reading (~' + bestWindow.averageAqi + ' AQI).'
                 : 'Lowest-AQI stretch (~' + bestWindow.averageAqi + ' AQI). Safer for errands.'}
             </p>
@@ -119,12 +119,12 @@ export const AqiHeroCard: React.FC<AqiHeroCardProps> = ({ aqiResult }) => {
         <div className="flex flex-col justify-between rounded-2xl border border-hairline bg-nested p-5 transition-all">
           <div className="flex items-center gap-1.5 text-xs font-semibold text-rose-800 dark:text-rose-300">
             <span className="h-2 w-2 rounded-full bg-rose-600 shrink-0" aria-hidden="true" />
-            <span>Peak Smog Hour</span>
+            <span>Peak Smog Hour (IST)</span>
           </div>
           <div className="my-3 text-lg font-semibold tracking-tight text-label-primary">
-            {singleHour || !hasForecast ? 'Unavailable' : 'Around ' + bestWindow.peakHour}
+            {forecast.peak ? bestWindow.peakHour : 'Unavailable'}
           </div>
-          {hasForecast && !singleHour && (
+          {forecast.peak && (
             <p className="text-xs text-label-secondary leading-relaxed">
               Highest pollution peak (~{bestWindow.peakAqi} AQI). Keep windows closed.
             </p>

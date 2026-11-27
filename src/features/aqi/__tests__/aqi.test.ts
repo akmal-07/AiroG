@@ -1,4 +1,6 @@
-import { describe, it, expect } from 'vitest';
+import { sanitizeCityInput } from '@/app/hooks/useAirQualityDashboard';
+import { DEMO_AQI_DATA } from '../data/demo';
+import { describe, it, expect, vi } from 'vitest';
 import {
   calculateCpcbAqi,
   getAqiBand,
@@ -117,28 +119,20 @@ describe('CPCB AQI Math & Breakpoints', () => {
 });
 
 describe('Forecast & Best Window Detection', () => {
-  const sampleForecast: ForecastHour[] = [
-    { time: '6:00 AM', aqi: 340, pm25: 160, pm10: 300 },
-    { time: '8:00 AM', aqi: 360, pm25: 180, pm10: 320 },
-    { time: '10:00 AM', aqi: 310, pm25: 135, pm10: 270 },
-    { time: '12:00 PM', aqi: 270, pm25: 105, pm10: 230 },
-    { time: '2:00 PM', aqi: 230, pm25: 95, pm10: 200 },
-    { time: '4:00 PM', aqi: 240, pm25: 100, pm10: 210 },
-    { time: '6:00 PM', aqi: 310, pm25: 135, pm10: 270 },
-    { time: '8:00 PM', aqi: 375, pm25: 195, pm10: 350 },
-    { time: '10:00 PM', aqi: 350, pm25: 170, pm10: 315 },
-  ];
-
-  it('detects the lowest 2-hour contiguous outdoor window and peak smog hour', () => {
-    const windowInfo = findBestOutdoorWindow(sampleForecast);
-
-    expect(windowInfo.windowText).toBe('2:00 PM – 4:00 PM');
-    expect(windowInfo.averageAqi).toBe(235);
-    expect(windowInfo.category).toBe('Poor');
-
-    expect(windowInfo.peakHour).toBe('8:00 PM');
-    expect(windowInfo.peakAqi).toBe(375);
-    expect(windowInfo.peakCategory).toBe('Very Poor');
+  it('skips gaps and labels the full interval across IST midnight', () => {
+    const samples: ForecastHour[] = [
+      { time: '2026-01-01T14:00:00+05:30', aqi: 20 },
+      { time: '2026-01-01T23:00:00+05:30', aqi: 220 },
+      { time: '2026-01-02T00:00:00+05:30', aqi: 200 },
+      { time: '2026-01-02T03:00:00+05:30', aqi: 380 },
+    ];
+    const window = findBestOutdoorWindow([...samples].reverse());
+    expect(window.windowText).toMatch(/^01\/01 11:00 pm – 02\/01 1:00 am$/i);
+    expect(window.averageAqi).toBe(210);
+    expect(window.peakHour).toMatch(/^02\/01 3:00 am$/i);
+    expect(window.peakAqi).toBe(380);
+    expect(findBestOutdoorWindow(samples.filter((_, i) => i !== 2), 80).windowText)
+      .toBe('Forecast window unavailable');
   });
 
   it('handles empty forecast gracefully without inventing hardcoded numbers', () => {
@@ -159,15 +153,6 @@ describe('Forecast & Best Window Detection', () => {
 });
 
 describe('AQI Fetcher, Coordinate Handling & Session Cache', () => {
-  it('serves repeated requests from 5-minute session cache', async () => {
-    const { fetchAqiData } = await import('../api/fetchAqi');
-    const first = await fetchAqiData('Delhi');
-    const second = await fetchAqiData('delhi');
-
-    expect(first.reading.city).toBe('Delhi');
-    expect(first).toBe(second); // Same cached object reference
-  });
-
   it('sanitizes city input whitespace and case', async () => {
     const { fetchAqiData } = await import('../api/fetchAqi');
     const result = await fetchAqiData('   mUmBAi   ');
@@ -180,14 +165,30 @@ describe('AQI Fetcher, Coordinate Handling & Session Cache', () => {
     // Autocomplete returns label "Tirupati, Andhra Pradesh, IN"
     const result = await fetchAqiData('Tirupati, Andhra Pradesh, IN');
     expect(result.reading.city).toBe('Tirupati');
-    expect(result.reading.aqi).toBe(45);
+    expect(result.reading.aqi).toBe(38);
   });
 
-  it('fetches successfully with optional coordinate parameters', async () => {
-    const { fetchAqiData } = await import('../api/fetchAqi');
-    const result = await fetchAqiData('Bengaluru', { lat: 12.9716, lon: 77.5946 });
-    expect(result.reading.city).toBe('Bengaluru');
-    expect(result.reading.aqi).toBe(68);
+  it('uses explicit coordinates and separates same-label locations in the cache', async () => {
+    const forecast = [{ time: '2026-01-01T00:00:00Z', aqi: 80 }];
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(Response.json({ city: 'Delhi', aqi: 0, pm25: 0, forecast }))
+      .mockResolvedValueOnce(Response.json({ city: 'Delhi', aqi: 98, forecast }));
+    vi.stubGlobal('fetch', fetchMock);
+    try {
+      const { fetchAqiData } = await import('../api/fetchAqi');
+      const india = { lat: 28.6, lon: 77.2 };
+      const other = { lat: 42, lon: -74 };
+      const first = await fetchAqiData('Delhi', india);
+      expect(first.reading.aqi).toBe(0);
+      expect((await fetchAqiData('Delhi', other)).reading.aqi).toBe(98);
+      expect(await fetchAqiData('Delhi', india)).toBe(first);
+      expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([
+        '/api/aqi?city=Delhi&lat=28.6&lon=77.2',
+        '/api/aqi?city=Delhi&lat=42&lon=-74',
+      ]);
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it('throws user-friendly error for empty or whitespace-only input', async () => {
@@ -199,7 +200,32 @@ describe('AQI Fetcher, Coordinate Handling & Session Cache', () => {
   it('throws user-friendly error for completely unknown non-existent cities', async () => {
     const { fetchAqiData } = await import('../api/fetchAqi');
     await expect(fetchAqiData('NonExistentCityXYZ12345')).rejects.toThrow(
-      /Unable to find air quality data/
+      /Air quality data is temporarily unavailable/
     );
   });
+});
+
+
+it('derives all ten current readings and all 63 forecast AQIs from their pollutants', () => {
+  expect(DEMO_AQI_DATA).toHaveLength(10);
+  let count = 0;
+  for (const reading of DEMO_AQI_DATA) {
+    const aqi = calculateCpcbAqi(reading.pm25, reading.pm10);
+    expect(reading.aqi, reading.city).toBe(aqi);
+    expect(reading.category).toBe(getAqiBand(aqi).key);
+    expect(reading.updatedAt).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+    for (const hour of reading.forecast ?? []) {
+      expect(hour.aqi, reading.city + ' ' + hour.time).toBe(calculateCpcbAqi(hour.pm25, hour.pm10));
+      expect(hour.category).toBe(getAqiBand(hour.aqi).key);
+      expect(Number.isFinite(Date.parse(hour.time))).toBe(true);
+      count++;
+    }
+  }
+  expect(count).toBe(63);
+});
+
+it('preserves meaningful Unicode city names and rejects input made only of punctuation or marks', () => {
+  expect(sanitizeCityInput('  दिल्ली ✨  ')).toBe('दिल्ली');
+  expect(sanitizeCityInput(' , . - ् ')).toBe('');
+  expect(sanitizeCityInput('क'.repeat(61))).toHaveLength(60);
 });

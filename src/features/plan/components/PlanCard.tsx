@@ -7,7 +7,7 @@ interface PlanCardProps {
 
 const PlanCardComponent: React.FC<PlanCardProps> = ({ item }) => {
   const categoryConfig = {
-    routines: {
+    routine: {
       label: 'Daily Routine',
       badgeClass: 'bg-blue-50 text-blue-900 border-blue-200 dark:bg-blue-950/40 dark:text-blue-200 dark:border-blue-800/50',
       icon: (
@@ -17,7 +17,7 @@ const PlanCardComponent: React.FC<PlanCardProps> = ({ item }) => {
         </svg>
       ),
     },
-    'indoor hacks': {
+    'indoor': {
       label: 'Indoor Protection',
       badgeClass: 'bg-purple-50 text-purple-900 border-purple-200 dark:bg-purple-950/40 dark:text-purple-200 dark:border-purple-800/50',
       icon: (
@@ -27,7 +27,7 @@ const PlanCardComponent: React.FC<PlanCardProps> = ({ item }) => {
         </svg>
       ),
     },
-    'greener alternatives': {
+    'low_emission': {
       label: 'Greener Choice',
       badgeClass: 'bg-emerald-50 text-emerald-900 border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-200 dark:border-emerald-800/50',
       icon: (

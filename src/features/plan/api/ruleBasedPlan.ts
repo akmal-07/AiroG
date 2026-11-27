@@ -1,3 +1,4 @@
+import { forecastAvailability } from '../../../../shared/forecastAvailability.js';
 import type { DayPlan, PlanItem, PlanRequestBody } from '@/types';
 
 /**
@@ -11,6 +12,7 @@ import type { DayPlan, PlanItem, PlanRequestBody } from '@/types';
 export function generateRuleBasedPlan(req: PlanRequestBody): DayPlan {
   const { city, aqi, category, bestWindow, peak, household } = req;
   const items: PlanItem[] = [];
+  const forecast = forecastAvailability(bestWindow.windowText, peak.hour);
 
   const isSevereOrVeryPoor = category === 'Very Poor' || category === 'Severe';
   const isPoorOrWorse = isSevereOrVeryPoor || category === 'Poor';
@@ -19,10 +21,12 @@ export function generateRuleBasedPlan(req: PlanRequestBody): DayPlan {
   // Rule A: Outdoor Window Scheduling
   items.push({
     id: 'rb-routine-outdoor',
-    title: 'Align Outdoor Activity to Best Window',
-    detail: `Schedule any essential grocery runs or outdoor tasks strictly between ${bestWindow.windowText}, when smog dips to around ${bestWindow.averageAqi} AQI.`,
+    title: forecast.window ? 'Align Outdoor Activity to Best Window' : 'Limit Outdoor Errands',
+    detail: forecast.window
+      ? 'Schedule essential errands during ' + bestWindow.windowText + ' IST, when AQI dips to around ' + bestWindow.averageAqi + '.'
+      : 'Keep essential outdoor trips brief and check local conditions before leaving.',
     impact: 'Avoids heavy ambient particulate inhalation by shifting exertion to the day’s lowest pollution dip.',
-    category: 'routines',
+    category: 'routine',
   });
 
   // Rule B: Window Ventilation Timing
@@ -30,28 +34,37 @@ export function generateRuleBasedPlan(req: PlanRequestBody): DayPlan {
     items.push({
       id: 'rb-routine-windows',
       title: 'Keep Windows Sealed During Peak Smog',
-      detail: `Keep external doors and windows sealed tight, particularly around peak smog at ${peak.hour} and during early morning inversion hours.`,
+      detail: forecast.peak
+        ? 'Keep external doors and windows closed around the forecast peak at ' + peak.hour + ' IST.'
+        : 'Keep external doors and windows closed while outdoor air quality is poor.',
       impact: 'Prevents toxic outdoor particulate plumes from penetrating and lingering in living quarters.',
-      category: 'routines',
+      category: 'routine',
     });
   } else {
     items.push({
       id: 'rb-routine-windows-mod',
-      title: 'Ventilate During Clean Afternoon Window',
-      detail: `Open cross-ventilation windows briefly between ${bestWindow.windowText} to refresh indoor air while outdoor pollutants are lowest.`,
+      title: 'Ventilate When Outdoor Air Is Cleaner',
+      detail: forecast.window
+        ? 'Open windows briefly during ' + bestWindow.windowText + ' IST to refresh indoor air.'
+        : 'Check local air quality and open windows briefly when outdoor air is cleaner.',
       impact: 'Allows stale indoor air to flush out without introducing heavy roadway particulate matter.',
-      category: 'routines',
+      category: 'routine',
     });
   }
 
   // Rule C: Vulnerable Members (Children & Elders)
   if (household.children > 0 || household.elders > 0) {
+    const members = [
+      ...(household.children > 0 ? ['children'] : []),
+      ...(household.elders > 0 ? ['elders'] : []),
+    ].join(' and ');
     items.push({
       id: 'rb-routine-vulnerable',
-      title: 'Protect Children and Elders Indoors',
-      detail: `Keep children and elderly family members indoors during morning exercise hours and evening transit peaks, substituting outdoor playtime with indoor games.`,
-      impact: 'Shields developing lungs and cardiovascular systems from acute particulate-induced inflammation.',
-      category: 'routines',
+      title: 'Protect ' + members + ' indoors',
+      detail: 'Keep ' + members + ' indoors when outdoor pollution is high.'
+        + (household.children > 0 ? ' Move playtime indoors during these periods.' : ''),
+      impact: 'Limits particle exposure for vulnerable family members.',
+      category: 'routine',
     });
   }
 
@@ -63,7 +76,7 @@ export function generateRuleBasedPlan(req: PlanRequestBody): DayPlan {
       title: 'Run HEPA Purifier on Continuous Auto/High',
       detail: `Place the purifier centrally in the family room during the day and move it to bedrooms overnight with doors and windows closed.`,
       impact: 'Continuously scrubs airborne microscopic particles, maintaining safe indoor air quality throughout the night.',
-      category: 'indoor hacks',
+      category: 'indoor',
     });
   } else {
     items.push({
@@ -71,7 +84,7 @@ export function generateRuleBasedPlan(req: PlanRequestBody): DayPlan {
       title: 'Create a Clean Isolation Rest Zone',
       detail: `Designate the least drafty bedroom as a family safe room; seal window gaps with damp towels or masking tape to minimize drafts.`,
       impact: 'Creates a low-infiltration resting sanctuary that reduces baseline particulate exposure during sleep.',
-      category: 'indoor hacks',
+      category: 'indoor',
     });
   }
 
@@ -82,7 +95,7 @@ export function generateRuleBasedPlan(req: PlanRequestBody): DayPlan {
       title: 'Prepare Rescue Medication and Masking',
       detail: `Keep prescribed rescue inhalers readily accessible at room temperature and wear a snug-fitting N95 mask if stepping out or opening external doors.`,
       impact: 'Prevents sudden bronchial spasms caused by cold, particulate-laden winter smog.',
-      category: 'indoor hacks',
+      category: 'indoor',
     });
   } else {
     // Rule F: Wet Mopping (dust suppression)
@@ -91,7 +104,7 @@ export function generateRuleBasedPlan(req: PlanRequestBody): DayPlan {
       title: 'Switch from Dry Sweeping to Wet Mopping',
       detail: `Clean tiled and hardwood floors using a damp microfiber mop instead of a traditional broom to avoid stirring settled dust back into breathing zones.`,
       impact: 'Prevents settled fine particles from being resuspended into the indoor air volume.',
-      category: 'indoor hacks',
+      category: 'indoor',
     });
   }
 
@@ -102,7 +115,7 @@ export function generateRuleBasedPlan(req: PlanRequestBody): DayPlan {
     title: 'Choose Enclosed Metro or Shared Transit',
     detail: `Avoid open two-wheelers and auto-rickshaws along congested corridors; take the metro, an electric bus, or carpool with windows rolled up.`,
     impact: 'Protects commuters from direct vehicle exhaust plumes and cuts overall vehicular emissions.',
-    category: 'greener alternatives',
+    category: 'low_emission',
   });
 
   // Rule H: Zero Domestic Burning
@@ -111,7 +124,7 @@ export function generateRuleBasedPlan(req: PlanRequestBody): DayPlan {
     title: 'Eliminate Indoor Smoke and Backyard Burning',
     detail: `Avoid burning garden leaves or waste, and refrain from lighting mosquito coils, agarbatti, or open flame room heaters today.`,
     impact: 'Prevents dangerous spikes of indoor carbon monoxide, volatile organics, and fine particulates.',
-    category: 'greener alternatives',
+    category: 'low_emission',
   });
 
   const finalItems = items.slice(0, 8);

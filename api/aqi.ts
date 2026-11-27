@@ -42,26 +42,29 @@ export default async function handler(req: ApiRequest, res: ApiResponse): Promis
       return;
     }
 
-    const apiKey = getEnv('OPENWEATHER_API_KEY');
-    if (!apiKey) {
-      sendError(res, 500, 'OpenWeather API key is not configured on the server.');
-      return;
-    }
-
-    // Check optional lat and lon query parameters to skip geocoding completely
     const rawLat = parsedUrl.searchParams.get('lat');
     const rawLon = parsedUrl.searchParams.get('lon');
+    const decimal = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/i;
     let lat: number | undefined;
     let lon: number | undefined;
     let name = city;
 
-    if (rawLat && rawLon) {
-      const parsedLat = Number(rawLat);
-      const parsedLon = Number(rawLon);
-      if (rawLat.trim() && rawLon.trim() && validCoordinates(parsedLat, parsedLon)) {
-        lat = parsedLat;
-        lon = parsedLon;
+    if (rawLat !== null || rawLon !== null) {
+      if (!rawLat || !rawLon || !decimal.test(rawLat) || !decimal.test(rawLon)
+        || !validCoordinates(Number(rawLat), Number(rawLon))
+        || parsedUrl.searchParams.getAll('lat').length !== 1
+        || parsedUrl.searchParams.getAll('lon').length !== 1) {
+        sendError(res, 400, 'Provide one valid latitude and longitude pair.');
+        return;
       }
+      lat = Number(rawLat);
+      lon = Number(rawLon);
+    }
+
+    const apiKey = getEnv('OPENWEATHER_API_KEY');
+    if (!apiKey) {
+      sendError(res, 500, 'OpenWeather API key is not configured on the server.');
+      return;
     }
 
     if (lat === undefined || lon === undefined) {
@@ -89,27 +92,19 @@ export default async function handler(req: ApiRequest, res: ApiResponse): Promis
     const currentUrl = `https://api.openweathermap.org/data/2.5/air_pollution?lat=${lat}&lon=${lon}&appid=${encodeURIComponent(apiKey)}`;
     const forecastUrl = `https://api.openweathermap.org/data/2.5/air_pollution/forecast?lat=${lat}&lon=${lon}&appid=${encodeURIComponent(apiKey)}`;
 
-    const [currentRes, forecastRes] = await Promise.all([
-      fetchWithTimeout(currentUrl, {}, TIMEOUT_AQI_MS),
-      fetchWithTimeout(forecastUrl, {}, TIMEOUT_AQI_MS),
+    const [currentItem, forecast] = await Promise.all([
+      fetchWithTimeout(currentUrl, {}, TIMEOUT_AQI_MS).then(async (response) => {
+        if (!response.ok) throw new InvalidAqiResponse();
+        return parsePollution(await readProviderJson(response), 1)[0];
+      }),
+      fetchWithTimeout(forecastUrl, {}, TIMEOUT_AQI_MS).then(async (response) => {
+        if (!response.ok) return [];
+        return parsePollution(await readProviderJson(response), FORECAST_HOURS)
+          .map(({ time, aqi, pm25, pm10 }) => ({ time, aqi, pm25, pm10 }));
+      }).catch(() => []),
     ]);
-
-    if (!currentRes.ok || !forecastRes.ok) {
-      sendError(res, 502, 'Failed to fetch pollution data from OpenWeather.');
-      return;
-    }
-
-    const [currentData, forecastData] = await Promise.all([
-      readProviderJson(currentRes),
-      readProviderJson(forecastRes),
-    ]);
-
-    const [currentItem] = parsePollution(currentData, 1);
-    const forecast = parsePollution(forecastData, FORECAST_HOURS).map(({ time, aqi, pm25, pm10 }) =>
-      ({ time, aqi, pm25, pm10 })
-    );
-    if (!currentItem || forecast.length === 0) {
-      sendError(res, 502, 'Empty air pollution reading or forecast returned from provider.');
+    if (!currentItem) {
+      sendError(res, 502, 'Empty air pollution reading returned from provider.');
       return;
     }
     const { time: updatedAt, ...reading } = currentItem;
@@ -118,7 +113,7 @@ export default async function handler(req: ApiRequest, res: ApiResponse): Promis
       res,
       200,
       { city: name, ...reading, updatedAt, forecast },
-      CACHE_CONTROL_EDGE
+      forecast.length ? CACHE_CONTROL_EDGE : undefined
     );
   } catch (error) {
     if (error instanceof InvalidAqiResponse) {

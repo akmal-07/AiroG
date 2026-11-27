@@ -26,6 +26,7 @@ export const App: React.FC = () => {
     cityInput,
     setCityInput,
     activeCity,
+    activeCoordinates,
     loadingAqi,
     aqiError,
     aqiResult,
@@ -47,7 +48,7 @@ export const App: React.FC = () => {
     <div className="flex min-h-screen flex-col bg-canvas text-label-primary transition-colors duration-200">
       <a
         href="#main-content"
-        className="sr-only focus:not-sr-only focus:fixed focus:top-4 focus:left-4 focus:z-50 focus:rounded-2xl focus:bg-label-primary focus:text-canvas focus:px-4 focus:py-2 focus:text-sm focus:font-semibold focus:shadow-apple"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-4 focus:left-4 focus:z-[60] focus:rounded-2xl focus:bg-label-primary focus:text-canvas focus:px-4 focus:py-2 focus:text-sm focus:font-semibold focus:shadow-apple"
       >
         Skip to main content
       </a>
@@ -63,6 +64,7 @@ export const App: React.FC = () => {
           <CitySearchBar
             cityInput={cityInput}
             activeCity={activeCity}
+            activeCoordinates={activeCoordinates}
             loadingAqi={loadingAqi}
             popularCities={POPULAR_CITIES}
             searchError={searchError}

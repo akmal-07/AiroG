@@ -1,6 +1,7 @@
 import type { AqiFetchResult, AqiReading, ForecastHour } from '@/types';
 import type { Coordinates } from '../../../../shared/suggestion';
-import { calculateCpcbAqi, findBestOutdoorWindow, getAqiBand } from '../utils/aqi';
+import { knownCity } from '../utils/cityLocations';
+import { findBestOutdoorWindow, getAqiBand } from '../utils/aqi';
 
 interface CacheEntry {
   readonly result: AqiFetchResult;
@@ -8,23 +9,8 @@ interface CacheEntry {
 }
 
 const CACHE_TTL_MS = 5 * 60 * 1000; // 5-minute session cache for instant (0ms) repeat switching
+const MAX_CACHE_ENTRIES = 30;
 const aqiCache = new Map<string, CacheEntry>();
-
-/** Known coordinates for popular cities to skip geocoding round-trips */
-const KNOWN_COORDINATES: Record<string, { lat: number; lon: number }> = {
-  delhi: { lat: 28.6139, lon: 77.209 },
-  mumbai: { lat: 19.076, lon: 72.8777 },
-  bengaluru: { lat: 12.9716, lon: 77.5946 },
-  kolkata: { lat: 22.5726, lon: 88.3639 },
-  chennai: { lat: 13.0827, lon: 80.2707 },
-  hyderabad: { lat: 17.385, lon: 78.4867 },
-  tirupati: { lat: 13.6288, lon: 79.4192 },
-  indiranagar: { lat: 12.9784, lon: 77.6408 },
-  pune: { lat: 18.5204, lon: 73.8567 },
-  ahmedabad: { lat: 23.0225, lon: 72.5714 },
-  jaipur: { lat: 26.9124, lon: 75.7873 },
-  lucknow: { lat: 26.8467, lon: 80.9462 },
-};
 
 interface ApiAqiResponse {
   readonly city: string;
@@ -37,7 +23,27 @@ interface ApiAqiResponse {
   readonly so2?: number;
   readonly updatedAt?: string;
   readonly forecast?: readonly ForecastHour[];
-  readonly error?: string;
+}
+
+const validAqi = (value: unknown): value is number =>
+  typeof value === 'number' && Number.isFinite(value) && value >= 0 && value <= 500;
+const validTime = (value: unknown): value is string =>
+  typeof value === 'string' && Number.isFinite(Date.parse(value));
+const validPollutant = (value: unknown): boolean =>
+  value === undefined || (typeof value === 'number' && Number.isFinite(value) && value >= 0);
+
+function isAqiResponse(value: unknown): value is ApiAqiResponse {
+  if (!value || typeof value !== 'object') return false;
+  const { city, aqi, pm25, pm10, no2, o3, co, so2, updatedAt } = value as Record<string, unknown>;
+  return typeof city === 'string' && !!city.trim() && validAqi(aqi)
+    && [pm25, pm10, no2, o3, co, so2].every(validPollutant)
+    && (updatedAt === undefined || validTime(updatedAt));
+}
+
+function isForecastHour(value: unknown): value is ForecastHour {
+  if (!value || typeof value !== 'object') return false;
+  const { time, aqi, pm25, pm10 } = value as Record<string, unknown>;
+  return validTime(time) && validAqi(aqi) && validPollutant(pm25) && validPollutant(pm10);
 }
 
 /**
@@ -56,18 +62,19 @@ export async function fetchAqiData(
     throw new Error('Please enter a valid city name.');
   }
 
-  const targetCoords = coords ?? KNOWN_COORDINATES[normalizedKey];
+  const targetCoords = coords ?? knownCity(normalizedKey);
   const cacheKey = targetCoords
     ? JSON.stringify([normalizedKey, targetCoords.lat, targetCoords.lon])
     : normalizedKey;
 
-  // 1. Check in-memory cache (instant 0ms on repeat)
-  const cached = aqiCache.get(cacheKey);
   const now = Date.now();
-  if (cached && now - cached.timestamp < CACHE_TTL_MS) {
-    return cached.result;
+  for (const [key, entry] of aqiCache) {
+    if (now - entry.timestamp >= CACHE_TTL_MS) aqiCache.delete(key);
   }
+  const cached = aqiCache.get(cacheKey);
+  if (cached) return cached.result;
 
+  let notFound = false;
   // 2. Attempt live serverless API fetch
   try {
     let url = `/api/aqi?city=${encodeURIComponent(city.trim())}`;
@@ -77,16 +84,14 @@ export async function fetchAqiData(
 
     const response = await fetch(url, { signal });
 
+    notFound = response.status === 404;
     if (response.ok) {
-      const data = (await response.json()) as ApiAqiResponse;
+      const data: unknown = await response.json();
 
-      if (data && typeof data.city === 'string') {
-        const computedAqi = typeof data.aqi === 'number' && data.aqi > 0
-          ? data.aqi
-          : calculateCpcbAqi(data.pm25, data.pm10);
-
+      if (isAqiResponse(data)) {
+        const computedAqi = data.aqi;
         const category = getAqiBand(computedAqi).key;
-        const forecast: readonly ForecastHour[] = Array.isArray(data.forecast) ? data.forecast : [];
+        const forecast = Array.isArray(data.forecast) ? data.forecast.slice(0, 24).filter(isForecastHour) : [];
         const bestWindow = findBestOutdoorWindow(forecast, computedAqi);
 
         const reading: AqiReading = {
@@ -95,7 +100,7 @@ export async function fetchAqiData(
           pm25: data.pm25,
           pm10: data.pm10,
           category,
-          updatedAt: data.updatedAt || new Date().toISOString(),
+          updatedAt: data.updatedAt ?? '',
           isDemo: false,
           pollutants: {
             pm25: data.pm25,
@@ -115,7 +120,13 @@ export async function fetchAqiData(
         };
 
         signal?.throwIfAborted();
-        aqiCache.set(cacheKey, { result, timestamp: now });
+        if (forecast.length) {
+          const oldest = aqiCache.keys().next().value;
+          if (!aqiCache.has(cacheKey) && aqiCache.size >= MAX_CACHE_ENTRIES && oldest !== undefined) {
+            aqiCache.delete(oldest);
+          }
+          aqiCache.set(cacheKey, { result, timestamp: Date.now() });
+        }
         return result;
       }
     }
@@ -129,26 +140,16 @@ export async function fetchAqiData(
   signal?.throwIfAborted();
   const { getDemoAqi } = await import('../data/demo');
   signal?.throwIfAborted();
-  const cityNameOnly = city.split(',')[0]?.trim() || city;
-  const demoReading = getDemoAqi(city) || getDemoAqi(cityNameOnly);
+  const demoReading = getDemoAqi(normalizedKey, coords);
   if (demoReading) {
-    const forecast = demoReading.forecast || [];
-    const bestWindow = findBestOutdoorWindow(forecast);
-
-    const result: AqiFetchResult = {
-      reading: {
-        ...demoReading,
-        isDemo: true,
-      },
-      bestWindow,
+    return {
+      reading: demoReading,
+      bestWindow: findBestOutdoorWindow(demoReading.forecast ?? [], demoReading.aqi),
       isDemo: true,
     };
-
-    signal?.throwIfAborted();
-    aqiCache.set(cacheKey, { result, timestamp: now });
-    return result;
   }
 
-  // 4. City not found in live API or demo data
-  throw new Error(`Unable to find air quality data for "${city}". Please try Delhi, Mumbai, Bengaluru, or another major city.`);
+  throw new Error(notFound
+    ? 'Air quality data was not found for ' + city + '. Try another city.'
+    : 'Air quality data is temporarily unavailable for ' + city + '. Please try again.');
 }

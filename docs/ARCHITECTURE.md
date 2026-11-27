@@ -14,9 +14,9 @@ AiroG is engineered around one foundational constraint:
 Large language models can hallucinate numerical thresholds, invent medical percentages, or drift on regulatory scales. In public health contexts—such as extreme winter smog in North India—families make decisions that directly affect vulnerable members (children, asthmatics, elders). 
 
 AiroG strictly separates concerns:
-1. **Deterministic Core:** Regulatory CPCB sub-index math, diurnal minimum/peak detection, 0–100 exposure scores, and rule traces run entirely in pure TypeScript functions with zero AI involvement.
+1. **Deterministic Core:** PM sub-index interpolation on the CPCB scale, diurnal minimum/peak detection, 0–100 exposure scores, and rule traces run entirely in pure TypeScript functions with zero AI involvement.
 2. **AI Layer:** Google Gemini 3.5 Flash-Lite is used solely as a creative synthesis engine for localized, practical lifestyle habits and routines.
-3. **Safety Gate:** All AI outputs pass through strict runtime Zod schemas. If any requirement fails, the engine instantly drops the AI output and substitutes a deterministic rule-based plan ("standard plan"). Unvalidated AI output is never rendered.
+3. **Safety Gate:** All AI outputs pass through strict runtime Zod schemas. The browser renders validated AI output or loads the deterministic fallback when generation remains unavailable.
 
 ---
 
@@ -88,11 +88,9 @@ AiroG strictly separates concerns:
 
 ---
 
-## 3. Regulatory CPCB NAQI Formulation
+## 3. PM-Based AQI Estimate on the CPCB Scale
 
-Most global weather APIs return air pollution as an abstracted 1–5 scale (derived from the US EPA standard). For Indian families, this scale is misleading: an EPA level "5" spans everything from Moderate smog to life-threatening Hazardous inversion.
-
-AiroG implements the official **Central Pollution Control Board (CPCB) National Air Quality Index (NAQI)** standard using linear sub-index interpolation.
+AiroG estimates AQI from available PM2.5 and PM10 readings using Central Pollution Control Board (CPCB) breakpoints. Official NAQI uses pollutant averaging periods and minimum pollutant coverage. Demo fixtures derive current and forecast AQI values from the same shared calculation and carry a dated sample label.
 
 ### A. Sub-Index Formula
 For a given pollutant concentration $C_p$, the sub-index $I_p$ is calculated as:
@@ -118,10 +116,10 @@ Fractional concentrations between bands are interpolated between adjacent endpoi
 | **Very Poor** | 301 – 400 | 121 – 250 | 351 – 430 | `#ff0000` | `bg-rose-50 text-rose-950` |
 | **Severe** | 401 – 500 | 251 – 380 | 431 – 510 | `#c00000` | `bg-red-100 text-red-950` |
 
-### C. Overall AQI Selection
-Following CPCB guidelines, the overall AQI is governed by the maximum sub-index among primary particulate drivers:
+### C. Particulate Estimate
+The particulate estimate is the larger of the available PM sub-indices.
 
-$$\text{Overall AQI} = \max\Big(\text{SubIndex}(PM_{2.5}), \text{SubIndex}(PM_{10})\Big)$$
+$$\text{PM-based AQI estimate} = \max\Big(\text{SubIndex}(PM_{2.5}), \text{SubIndex}(PM_{10})\Big)$$
 
 *Example (Delhi winter benchmark):*  
 With $PM_{2.5} = 135.3\,\mu\text{g/m}^3$ and $PM_{10} = 275.0\,\mu\text{g/m}^3$:
@@ -135,13 +133,13 @@ With $PM_{2.5} = 135.3\,\mu\text{g/m}^3$ and $PM_{10} = 275.0\,\mu\text{g/m}^3$:
 
 Urban winter smog exhibits strong diurnal patterns driven by thermal inversions: surface cooling traps emissions during early morning and late evening, while mid-day solar heating causes mixing and temporary ventilation.
 
-AiroG’s `findBestOutdoorWindow` utility analyzes the 24-hour forecast curve deterministically:
+AiroG’s `findBestOutdoorWindow` utility analyzes up to 24 hourly forecast samples deterministically:
 1. **Best Window Detection:**
-   - Evaluates pairs of consecutive forecast entries.
+   - Sorts entries by timestamp and evaluates pairs exactly one hour apart.
    - Calculates the average AQI across each window.
-   - Selects the slice with the minimum average AQI (typically early afternoon, e.g., *2:00 PM – 4:00 PM*).
+   - Displays the two-hour interval with the lowest average AQI. The start and end include dates in IST, including across midnight.
 2. **Peak Smog Hour:**
-   - Scans the vector for the global maximum AQI point (typically late evening, e.g., *Around 8:00 PM*).
+   - Finds the highest value when at least two forecast samples exist. A single sample shows neither a best window nor a peak.
 3. **Plan Anchoring:**
    - The Gemini prompt asks the model to use the identified window for outdoor activities. The local fallback uses the same forecast inputs.
 
@@ -152,13 +150,13 @@ AiroG’s `findBestOutdoorWindow` utility analyzes the 24-hour forecast curve de
 To protect users from synthetic or misleading "percentage reductions," AiroG uses an idempotent, traceable scoring model.
 
 ### A. Daily Exposure Score ($0 \le S \le 100$)
-The daily exposure score represents the net atmospheric and demographic exposure burden for the household:
+The daily exposure score estimates household exposure if the plan is followed. It uses ambient AQI, vulnerabilities, and modeled mitigation.
 
 $$S = \text{clamp}(B_{\text{env}} + V - \min(M, 35), 5, 100)$$
 
 1. **Environmental base:** Clamp AQI to 0–500, scale it to 0–60, and round.
 2. **Vulnerability:** Add 4 for adults present, 8 for children present, 8 for elders present, and 14 for asthma.
-3. **Mitigation:** Add 12 credits for a purifier, 4 per High impact action, and 2 per Medium impact action. Low and Comfort contribute zero.
+3. **Mitigation:** Add 12 credits for a purifier, 4 per High impact action, and 2 per Medium impact action. Low and Comfort contribute zero. Identical actions earn one credit.
 
 *Property:* **Strict Idempotency** — $S(a, h, p) = S(a, h, p)$. Repeating calculation with identical state produces identical output.
 
@@ -173,55 +171,62 @@ Each action item is categorized into one of four deterministic tiers:
 
 ## 6. Bundle Optimization & Code Splitting Architecture
 
-`npm run build` type-checks the client and API, runs Vite, and enforces the **183,500-byte** raw JS entry limit with [scripts/check-bundle.mjs](../scripts/check-bundle.mjs). The build retains runtime Zod validation in a deferred chunk.
+`npm run build` type-checks the client and API, runs Vite, and enforces the **183,500-byte** raw JS entry limit with [scripts/check-bundle.mjs](../scripts/check-bundle.mjs). The build retains runtime Zod validation in a deferred chunk. The bundle sizes below are rounded from the files on disk. The entry is 180,696 raw bytes and PlanSection is 15,049 raw bytes.
 
 ```
 [ initial page load ]
-   ├── index-*.js (179.44 kB / 57.20 kB gzip)
+   ├── index.html (2.54 kB / 1.06 kB gzip)
+   ├── index-*.css (29.24 kB / 5.96 kB gzip)
+   ├── index-*.js (180.70 kB / 57.89 kB gzip)
    │     ├── React 18 & ReactDOM
    │     ├── AqiHeroCard, CitySearchBar, AqiStatusBanner, Header, Footer
    │     ├── ErrorBoundary & useAirQualityDashboard
-   │     └── CPCB NAQI math & window detection
+   │     └── PM-based CPCB estimate and forecast window detection
    │
 [ deferred code-split chunks ]
-   ├── HouseholdForm-*.js (3.73 kB / 1.40 kB gzip)
+   ├── HouseholdForm-*.js (3.76 kB / 1.41 kB gzip)
    │     └── React.lazy loaded household demographic form
    │
-   ├── PlanSection-*.js (14.86 kB / 4.54 kB gzip)
-   │     └── React.lazy loaded below-the-fold plan UI
+   ├── PlanSection-*.js (15.05 kB / 4.64 kB gzip)
+   │     └── Separately bundled plan UI
    │
    ├── AqiLegend-*.js (2.27 kB / 0.93 kB gzip)
    │     └── React.lazy loaded CPCB scale reference table
    │
-   ├── plan-*.js (84.60 kB / 24.93 kB gzip)
+   ├── plan-*.js (84.52 kB / 24.96 kB gzip)
          ├── Zod runtime library
          └── Plan fetching, validation, and caching
-   ├── ruleBasedPlan-*.js (3.89 kB / 1.81 kB gzip)
-   ├── demo-*.js (4.67 kB / 1.20 kB gzip)
-   └── impact-*.js (10.20 kB / 3.90 kB gzip)
+   ├── ruleBasedPlan-*.js (4.06 kB / 1.86 kB gzip)
+   ├── demo-*.js (3.90 kB / 1.34 kB gzip)
+   └── impact-*.js (10.38 kB / 4.00 kB gzip)
 ```
 
 ### Key Invariants:
 1. **Dynamic Import for Plan Engine:** `src/features/plan/api/plan.ts` is only fetched when the client initiates plan generation (`await import('@/features/plan/api/plan')`). This isolates `zod` entirely from the critical rendering path.
-2. **Modular Architecture:** `src/app/App.tsx` is kept under 120 lines, delegating domain logic to `useAirQualityDashboard.ts`, visual modules (`AqiHeroCard`, `CitySearchBar`, `AqiStatusBanner`), and `useTheme.ts`.
+2. **Modular Architecture:** `src/app/App.tsx` delegates domain logic to `useAirQualityDashboard.ts`, visual modules (`AqiHeroCard`, `CitySearchBar`, `AqiStatusBanner`), and `useTheme.ts`.
 3. **No Barrel Leakage:** `src/features/plan/` purposefully omits a top-level `index.ts` to prevent bundler tree-shaking failures from pulling heavy validation dependencies into `main`.
-4. **Session Cache:** `fetchAqiData` maintains an in-memory 5-minute cache with city-key normalization, eliminating redundant API round-trips.
+4. **Session Cache:** `fetchAqiData` keeps up to 30 live readings with forecasts for five minutes. Keys distinguish locations by city and coordinates. Demo readings are uncached.
 
 ---
 
 ## 7. Security & Privacy Guarantees
 
 1. **Hardened CORS Without Wildcards:** API endpoints (`api/aqi.ts`, `api/suggest.ts`, `api/plan.ts`) implement strict origin allowlisting (`https://airog.vercel.app`, exact preview deployment origin `https://${process.env.VERCEL_URL}`, and `localhost:5173`/`localhost:3000` in development) with `Vary: Origin`, preventing wildcard reflection.
-2. **Zero Secret Leakage:** Neither `GEMINI_API_KEY` nor `OPENWEATHER_API_KEY` is ever bundled in client code. All external requests route through serverless edge functions (`api/aqi.ts`, `api/plan.ts`).
-3. **Input Sanitization:** User city inputs are sanitized against regex `/[^\w\s,.-]/gi` and clamped to 60 characters. Household demographics are bounded between 0 and 20.
+2. **Zero Secret Leakage:** Neither `GEMINI_API_KEY` nor `OPENWEATHER_API_KEY` is ever bundled in client code. Provider requests route through serverless API handlers.
+3. **Input Sanitization:** City queries are Unicode-aware and capped at 60 characters. The plan endpoint accepts integer household counts from 0 through 20.
 4. **Local Storage Privacy:** Household demographic counts and toggles are persisted on the user’s device under `localStorage['airog_v1']`. Household settings are also sent to the plan endpoint and included in the Gemini prompt when generating a plan.
 
 
 ## 8. Module Boundaries & Verification
 
 - `shared/cpcbAqi.ts` supplies breakpoint interpolation to both the browser and API. `shared/suggestion.ts` defines suggestion and coordinate types used at both ends.
+- `shared/aiPlan.ts` validates exactly five AI actions covering `routine`, `indoor`, and `low_emission` on both the API and client.
+- `shared/cityQuery.ts` normalizes Unicode city names. `src/features/aqi/utils/cityLocations.ts` matches canonical city names and coordinates for quick selection and demo fallback.
+- `shared/forecastAvailability.ts` supplies window and peak availability to the UI, WhatsApp report, and both plan generators.
 - `api/_aqiProvider.ts` validates and maps OpenWeather payloads. `api/_geminiPlan.ts` handles Gemini requests and transient retries, while `api/_planValidation.ts` validates inputs and provider output.
 - `src/app/hooks/dashboardRequests.ts` coordinates independent city and plan requests, cancellation, and household updates. `src/features/aqi/hooks/useCitySuggestions.ts` debounces autocomplete requests and invalidates dismissed results.
 - `src/features/plan/api/ruleBasedPlan.ts` loads on plan fallback. `src/features/plan/utils/impactRules.ts` matches actions and provides rule explanations used by impact scoring.
 
-Vitest reports **135 passing tests across 14 files**. See the [per-file breakdown](../README.md#8-test-suite-summary).
+Demo mode works without API keys once the necessary app assets have loaded. App sections with failed chunk imports offer a page reload.
+
+Vitest reports **181 passing tests across 17 files**. See the [per-file breakdown](../README.md#8-test-suite-summary).

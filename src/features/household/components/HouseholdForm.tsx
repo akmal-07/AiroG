@@ -49,7 +49,7 @@ function CountStepper({ config, value, onChange }: {
   );
 }
 
-const HouseholdFormComponent: React.FC<HouseholdFormProps> = ({ household, onHouseholdChange }) => (
+export const HouseholdFormComponent: React.FC<HouseholdFormProps> = ({ household, onHouseholdChange }) => (
   <section aria-labelledby="household-form-heading"
     className="rounded-3xl border border-hairline bg-elevated p-6 sm:p-8 shadow-apple dark:shadow-none space-y-6 transition-colors">
     <div className="flex flex-col gap-1 border-b border-hairline pb-4">

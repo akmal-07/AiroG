@@ -1,3 +1,4 @@
+import { UNAVAILABLE_HOUR, UNAVAILABLE_WINDOW } from '../../../../shared/forecastAvailability.js';
 import type { ForecastHour, OutdoorWindowInfo } from '@/types';
 import { getAqiBand } from './aqi';
 
@@ -24,100 +25,47 @@ export function formatTimeLabel(timeStr: string): string {
   return timeStr;
 }
 
-/**
- * Finds the day's best outdoor window (lowest-AQI stretch of 2+ contiguous hours)
- * and the peak smog hour from an hourly forecast.
- *
- * When forecast telemetry is unavailable, it derives conservatively from current live AQI
- * or marks window times cleanly as "Unavailable" without inventing hardcoded numbers.
- */
+const HOUR_MS = 3_600_000;
+const forecastDay = new Intl.DateTimeFormat('en-GB', {
+  timeZone: 'Asia/Kolkata', day: '2-digit', month: '2-digit',
+});
+
+export function formatForecastTime(timestamp: number): string {
+  return forecastDay.format(timestamp) + ' ' + formatTimeLabel(new Date(timestamp).toISOString());
+}
+
+/** Chooses two consecutive hourly slots and displays their full interval in IST. */
 export function findBestOutdoorWindow(
   forecast: readonly ForecastHour[],
-  currentAqi?: number
+  currentAqi = 0,
 ): OutdoorWindowInfo {
-  if (!forecast || forecast.length === 0) {
-    const aqi =
-      typeof currentAqi === 'number' && Number.isFinite(currentAqi) && currentAqi >= 0
-        ? Math.round(currentAqi)
-        : 0;
-    const category = aqi > 0 ? getAqiBand(aqi).key : 'Good';
+  const hours = forecast.flatMap(({ time, aqi }) => {
+    const timestamp = Date.parse(time);
+    return Number.isFinite(timestamp) && Number.isFinite(aqi) ? [{ timestamp, aqi }] : [];
+  }).sort((a, b) => a.timestamp - b.timestamp);
 
-    return {
-      startHour: 'Unavailable',
-      endHour: 'Unavailable',
-      windowText: 'Forecast window unavailable',
-      averageAqi: aqi,
-      category,
-      peakHour: 'Unavailable',
-      peakAqi: aqi,
-      peakCategory: category,
-    };
+  let peak = hours[0];
+  let best: { start: number; average: number } | undefined;
+  for (const [index, hour] of hours.entries()) {
+    if (!peak || hour.aqi > peak.aqi) peak = hour;
+    const next = hours[index + 1];
+    if (!next || next.timestamp - hour.timestamp !== HOUR_MS) continue;
+    const average = (hour.aqi + next.aqi) / 2;
+    if (!best || average < best.average) best = { start: hour.timestamp, average };
   }
 
-  // 1. Find the peak smog hour
-  let peakIndex = 0;
-  let maxAqi = -1;
-
-  for (let i = 0; i < forecast.length; i++) {
-    const item = forecast[i]!;
-    if (item.aqi > maxAqi) {
-      maxAqi = item.aqi;
-      peakIndex = i;
-    }
-  }
-
-  const peakItem = forecast[peakIndex]!;
-  const peakHour = formatTimeLabel(peakItem.time);
-  const peakAqi = Math.round(peakItem.aqi);
-  const peakCategory = getAqiBand(peakAqi).key;
-
-  // 2. Single-hour forecast edge case
-  if (forecast.length === 1) {
-    const item = forecast[0]!;
-    const timeFormatted = formatTimeLabel(item.time);
-    const aqi = Math.round(item.aqi);
-    return {
-      startHour: timeFormatted,
-      endHour: timeFormatted,
-      windowText: timeFormatted,
-      averageAqi: aqi,
-      category: getAqiBand(aqi).key,
-      peakHour,
-      peakAqi,
-      peakCategory,
-    };
-  }
-
-  // 3. Find lowest-AQI stretch of 2 contiguous hours
-  let bestStartIndex = 0;
-  let minWindowSum = Infinity;
-  const windowSpan = 2;
-  const maxSearchIndex = forecast.length - windowSpan;
-
-  for (let i = 0; i <= maxSearchIndex; i++) {
-    const sum = forecast[i]!.aqi + forecast[i + 1]!.aqi;
-    if (sum < minWindowSum) {
-      minWindowSum = sum;
-      bestStartIndex = i;
-    }
-  }
-
-  const startItem = forecast[bestStartIndex]!;
-  const endItem = forecast[bestStartIndex + 1]!;
-  const avgAqi = Math.round(minWindowSum / windowSpan);
-
-  const startHour = formatTimeLabel(startItem.time);
-  const endHour = formatTimeLabel(endItem.time);
-  const windowText = `${startHour} – ${endHour}`;
-
+  const single = hours.length === 1 && peak ? formatForecastTime(peak.timestamp) : undefined;
+  const startHour = best ? formatForecastTime(best.start) : single ?? UNAVAILABLE_HOUR;
+  const endHour = best ? formatForecastTime(best.start + 2 * HOUR_MS) : startHour;
+  const averageAqi = Math.round(best?.average ?? (single ? peak?.aqi : undefined) ?? currentAqi);
+  const peakAqi = Math.round(peak?.aqi ?? currentAqi);
   return {
-    startHour,
-    endHour,
-    windowText,
-    averageAqi: avgAqi,
-    category: getAqiBand(avgAqi).key,
-    peakHour,
+    startHour, endHour,
+    windowText: best ? startHour + ' – ' + endHour : single ?? UNAVAILABLE_WINDOW,
+    averageAqi,
+    category: getAqiBand(averageAqi).key,
+    peakHour: peak ? formatForecastTime(peak.timestamp) : UNAVAILABLE_HOUR,
     peakAqi,
-    peakCategory,
+    peakCategory: getAqiBand(peakAqi).key,
   };
 }

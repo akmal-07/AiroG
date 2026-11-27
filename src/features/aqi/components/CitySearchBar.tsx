@@ -1,10 +1,12 @@
 import React from 'react';
 import type { Coordinates } from '../../../../shared/suggestion';
+import { matchesCity } from '../utils/cityLocations';
 import { CitySearchAutocomplete } from './CitySearchAutocomplete';
 
 export interface CitySearchBarProps {
   readonly cityInput: string;
   readonly activeCity: string;
+  readonly activeCoordinates?: Coordinates;
   readonly loadingAqi: boolean;
   readonly popularCities: readonly string[];
   readonly searchError?: string | null;
@@ -21,6 +23,7 @@ export interface CitySearchBarProps {
 export const CitySearchBar: React.FC<CitySearchBarProps> = ({
   cityInput,
   activeCity,
+  activeCoordinates,
   loadingAqi,
   popularCities,
   searchError,
@@ -54,7 +57,7 @@ export const CitySearchBar: React.FC<CitySearchBarProps> = ({
         <button
           type="submit"
           aria-disabled={loadingAqi}
-          className="inline-flex items-center justify-center rounded-2xl bg-accent-blue hover:opacity-90 px-6 py-3 text-sm font-semibold text-white shadow-xs transition active:scale-98 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-blue aria-disabled:opacity-50"
+          className="inline-flex items-center justify-center rounded-2xl city-search-submit px-6 py-3 text-sm font-semibold text-white shadow-xs transition active:scale-98 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-blue aria-disabled:opacity-50"
         >
           {loadingAqi ? 'Checking...' : 'Check Air Quality'}
         </button>
@@ -70,7 +73,7 @@ export const CitySearchBar: React.FC<CitySearchBarProps> = ({
         <span className="text-xs font-semibold text-label-secondary">Quick select:</span>
         <div className="flex flex-wrap gap-2" role="group" aria-label="Quick select cities">
           {popularCities.map((c) => {
-            const isSelected = activeCity.toLowerCase() === c.toLowerCase();
+            const isSelected = matchesCity(activeCity, c.toLowerCase(), activeCoordinates);
             return (
               <button
                 key={c}

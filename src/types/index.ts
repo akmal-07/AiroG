@@ -1,3 +1,5 @@
+import type { PlanCategory } from '../../shared/aiPlan.js';
+
 /**
  * Domain types for AiroG — GenAI Air Quality Assistant for Indian Families.
  * Strict TypeScript without 'any'.
@@ -28,6 +30,7 @@ export interface AqiBandInfo {
 export interface ForecastHour {
   readonly time: string;
   readonly aqi: number;
+  readonly category?: CpcbBandKey;
   readonly pm25?: number;
   readonly pm10?: number;
 }
@@ -78,7 +81,7 @@ export interface Household {
   readonly hasPurifier: boolean;
 }
 
-export type PlanCategory = 'routines' | 'indoor hacks' | 'greener alternatives';
+export type { PlanCategory };
 
 export type ImpactLevel = 'High' | 'Medium' | 'Low' | 'Comfort';
 

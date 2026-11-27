@@ -1,3 +1,4 @@
+import { sanitizeCityQuery as sanitizeCityInput } from '../../../shared/cityQuery.js';
 import { useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
 import { fetchAqiData } from '@/features/aqi/api/fetchAqi';
@@ -7,9 +8,7 @@ import { createDashboardRequests, DEFAULT_CITY, initialDashboardState } from './
 
 export const POPULAR_CITIES = ['Delhi', 'Mumbai', 'Bengaluru', 'Kolkata', 'Chennai', 'Hyderabad', 'Tirupati'] as const;
 
-export function sanitizeCityInput(input: string): string {
-  return input.trim().replace(/[^\w\s,.-]/gi, '').slice(0, 60).trim();
-}
+export { sanitizeCityInput };
 
 export function useAirQualityDashboard() {
   const [cityInput, setCityInput] = useState(DEFAULT_CITY);

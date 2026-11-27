@@ -1,3 +1,4 @@
+import { sanitizeCityQuery } from '../shared/cityQuery.js';
 import type { IncomingMessage, ServerResponse } from 'http';
 
 /**
@@ -144,10 +145,7 @@ export function getEnv(name: string): string | undefined {
  * Sanitizes user search query (alphanumeric, spaces, comma, period, hyphen; trimmed; capped).
  */
 export function sanitizeQuery(input: string, maxLength: number = MAX_QUERY_LENGTH): string {
-  return input
-    .trim()
-    .replace(/[^\w\s,.-]/gi, '')
-    .slice(0, maxLength);
+  return sanitizeCityQuery(input, maxLength);
 }
 
 /**

@@ -91,6 +91,8 @@ export function CitySearchCombobox({
     } else if (action.kind === 'highlight') {
       event.preventDefault();
       onHighlight(action.index);
+    } else if (action.kind === 'native' && event.key === 'Enter') {
+      onDismiss();
     } else if (action.kind === 'select') {
       const option = suggestions[action.index];
       if (option) {
@@ -138,7 +140,7 @@ export function CitySearchCombobox({
           onKeyDown={handleKeyDown}
           placeholder={placeholder}
           autoComplete="off"
-          className="w-full rounded-2xl border border-hairline bg-nested py-3 pl-11 pr-4 text-sm font-medium text-label-primary placeholder:text-label-secondary transition focus:border-accent-blue focus:bg-elevated focus:outline-none focus:ring-2 focus:ring-accent-blue/20"
+          className="w-full rounded-2xl border border-hairline bg-nested py-3 pl-11 pr-4 text-sm font-medium text-label-primary placeholder:text-label-secondary transition focus:border-accent-blue focus:bg-elevated"
         />
       </div>
 
@@ -148,7 +150,7 @@ export function CitySearchCombobox({
           id="city-suggestions-listbox"
           role="listbox"
           aria-label="City suggestions"
-          className="absolute left-0 right-0 top-full mt-2 z-50 rounded-2xl border border-hairline bg-elevated/95 backdrop-blur-md p-1.5 shadow-apple dark:shadow-none overflow-hidden transition-all duration-150"
+          className="absolute left-0 right-0 top-full mt-2 z-50 rounded-2xl border border-hairline bg-elevated backdrop-blur-md p-1.5 shadow-apple dark:shadow-none overflow-hidden transition-all duration-150"
         >
           {suggestions.map((item, index) => {
             const isSelected = index === activeIndex;
