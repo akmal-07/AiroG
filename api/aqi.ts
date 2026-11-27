@@ -69,9 +69,10 @@ export default async function handler(req: ApiRequest, res: ApiResponse): Promis
 
     if (lat === undefined || lon === undefined) {
       // 1. Geocode City
+      const preferIndia = !city.includes(',');
       const geoUrl = `https://api.openweathermap.org/geo/1.0/direct?q=${encodeURIComponent(
         city
-      )}&limit=1&appid=${encodeURIComponent(apiKey)}`;
+      )}&limit=${preferIndia ? 5 : 1}&appid=${encodeURIComponent(apiKey)}`;
       const geoResponse = await fetchWithTimeout(geoUrl, {}, TIMEOUT_GEO_MS);
 
       if (!geoResponse.ok) {
@@ -79,7 +80,7 @@ export default async function handler(req: ApiRequest, res: ApiResponse): Promis
         return;
       }
 
-      const location = parseGeocode(await readProviderJson(geoResponse));
+      const location = parseGeocode(await readProviderJson(geoResponse), preferIndia);
       if (!location) {
         sendError(res, 404, 'City "' + city + '" not found.');
         return;

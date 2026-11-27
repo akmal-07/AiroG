@@ -111,7 +111,7 @@ And every summary includes our transparent methodology disclosure:
 
 ---
 
-## 6. Optimization: Slashing Initial Bundle to 180.70 kB (-35.5% Reduction)
+## 6. Optimization: Slashing Initial Bundle to 180.71 kB (-35.5% Reduction)
 
 In Challenge 05, our bundle efficiency score was 80/100 because heavy dependencies were compiled directly into the root bundle.
 
@@ -122,15 +122,15 @@ In AiroG, we implemented aggressive architectural code splitting:
 
 ### The Measurements:
 - **Before Optimization:** `index-*.js` = **279.98 kB** (84.81 kB gzip)
-- **After Optimization:** `index-*.js` = **180.70 kB** (57.89 kB gzip)
-- **Net Reduction:** **-99.28 kB (-35.5%)** (under the 183,500-byte raw entry limit enforced by `scripts/check-bundle.mjs`)
-- **Plan chunks:** `plan-*.js` is 84.52 kB (24.96 kB gzip). `PlanSection-*.js` is 15.05 kB (4.64 kB gzip). See the [full chunk breakdown](../README.md#3-performance--bundle-efficiency).
+- **After Optimization:** `index-*.js` = **180.71 kB** (57.89 kB gzip)
+- **Net Reduction:** **-99.27 kB (-35.5%)** (under the 183,500-byte raw entry limit enforced by `scripts/check-bundle.mjs`)
+- **Plan chunks:** `plan-*.js` is 84.52 kB (24.96 kB gzip). `PlanSection-*.js` is 15.05 kB (4.64 kB gzip). The impact rules chunk is 10.50 kB (4.03 kB gzip). See the [full chunk breakdown](../README.md#3-performance--bundle-efficiency).
 
 ---
 
 ## 7. Testing & Verification
 
-AiroG includes a full Vitest test suite (`npm test`) covering **181 passing tests across 17 files**. The [README lists each file and count](../README.md#8-test-suite-summary). Coverage includes:
+AiroG includes a full Vitest test suite (`npm test`) covering **186 passing tests across 17 files**. It includes 15 AQI API tests and 23 impact tests. The [README lists each file and count](../README.md#8-test-suite-summary). Coverage includes:
 - Serverless API handlers (`api/_utils.ts`, `api/aqi.ts`, `api/suggest.ts`, `api/plan.ts`) with origin allowlisting and minimal thinking level.
 - CPCB piecewise interpolation accuracy (including the Delhi AQI 312 benchmark).
 - Diurnal forecast window detection and in-memory cache TTL.

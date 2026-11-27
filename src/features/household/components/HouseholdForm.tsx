@@ -76,7 +76,7 @@ export const HouseholdFormComponent: React.FC<HouseholdFormProps> = ({ household
           </span>
           <span aria-hidden="true"
             className={'relative inline-flex h-7 w-12 shrink-0 rounded-full border-2 border-transparent transition-colors ' +
-              (household[field] ? 'bg-accent-blue' : 'bg-[#E5E5EA] dark:bg-[#39393D]')}>
+              (household[field] ? 'bg-accent-blue' : 'bg-[#6E6E73] dark:bg-[#808087]')}>
             <span className={'inline-block h-6 w-6 transform rounded-full bg-white dark:bg-[#F5F5F7] shadow-sm transition ' +
               (household[field] ? 'translate-x-5' : 'translate-x-0')} />
           </span>

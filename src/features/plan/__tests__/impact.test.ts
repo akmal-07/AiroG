@@ -21,6 +21,7 @@ describe('Deterministic Impact Model', () => {
     hasAsthma: false,
     hasPurifier: true,
   };
+  const delhiHousehold: Household = { adults: 2, children: 2, elders: 1, hasAsthma: true, hasPurifier: false };
 
   const sampleItems: PlanItem[] = [
     {
@@ -53,6 +54,28 @@ describe('Deterministic Impact Model', () => {
     expect(scoreA).toBe(scoreB);
     expect(scoreA).toBeGreaterThanOrEqual(0);
     expect(scoreA).toBeLessThanOrEqual(100);
+  });
+
+  it('keeps inhaler preparedness guidance without reducing modeled exposure', () => {
+    const action: PlanItem = {
+      id: 'inhaler',
+      title: 'Keep rescue inhaler accessible',
+      detail: 'Keep your prescribed rescue inhaler handy.',
+      impact: '',
+      category: 'indoor',
+    };
+    const computedImpact = computeItemImpact(action, 'Very Poor', delhiHousehold);
+    expect(computedImpact.line).toContain('follow your asthma action plan');
+    expect(computeDailyExposureScore(312, 'Very Poor', delhiHousehold, [])).toBe(71);
+    expect(computeDailyExposureScore(312, 'Very Poor', delhiHousehold, [{ ...action, computedImpact }])).toBe(71);
+  });
+
+  it('mentions mechanical filtration only when the Delhi asthma household has a purifier', () => {
+    const without = generateDaySummary(312, 'Very Poor', delhiHousehold, []);
+    const withPurifier = generateDaySummary(312, 'Very Poor', { ...delhiHousehold, hasPurifier: true }, []);
+    expect(without.headline).toContain('windows closed during peak smog');
+    expect(without.headline).not.toContain('mechanical filtration');
+    expect(withPurifier.headline).toContain('mechanical filtration');
   });
 
   it('produces transparent rule traces for air filtration and outdoor window avoidance', () => {

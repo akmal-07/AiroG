@@ -166,7 +166,7 @@ export function CitySearchCombobox({
                 onClick={() => onSelect(item)}
                 onMouseEnter={() => onHighlight(index)}
                 className={`flex items-center justify-between rounded-xl px-3.5 py-2.5 text-left transition-colors cursor-pointer select-none ${
-                  isSelected ? 'bg-nested text-label-primary ring-1 ring-hairline' : 'text-label-primary hover:bg-nested/70'
+                  isSelected ? 'bg-nested text-label-primary ring-2 ring-inset ring-accent-blue' : 'text-label-primary hover:bg-nested/70'
                 }`}
               >
                 <div className="flex flex-col truncate pr-2">

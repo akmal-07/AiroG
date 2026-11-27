@@ -21,10 +21,15 @@ export async function readProviderJson(response: Response): Promise<unknown> {
   }
 }
 
-export function parseGeocode(raw: unknown) {
+export function parseGeocode(raw: unknown, preferIndia: boolean) {
   if (!Array.isArray(raw)) throw new InvalidAqiResponse();
   if (raw.length === 0) return undefined;
-  const { name, lat, lon } = record(raw[0]);
+  const indianMatch = preferIndia
+    ? raw.find((candidate: unknown) =>
+      candidate !== null && typeof candidate === 'object' && 'country' in candidate
+      && candidate.country === 'IN')
+    : undefined;
+  const { name, lat, lon } = record(indianMatch ?? raw[0]);
   if (typeof name !== 'string' || !name.trim() || typeof lat !== 'number' || typeof lon !== 'number'
     || !validCoordinates(lat, lon)) throw new InvalidAqiResponse();
   return { name, lat, lon };

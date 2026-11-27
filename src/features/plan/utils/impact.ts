@@ -63,7 +63,9 @@ export function generateDayHeadline(
 ): string {
   if (category === 'Very Poor' || category === 'Severe') {
     if (household.hasAsthma) {
-      return 'Today is a high-risk smog day; sensitive airways should remain strictly indoors with mechanical filtration.';
+      return household.hasPurifier
+        ? 'Today is a high-risk smog day; sensitive airways should remain strictly indoors with mechanical filtration.'
+        : 'On this high-risk smog day, stay indoors with windows closed during peak smog to protect sensitive airways.';
     }
     if (household.children > 0 && household.elders > 0) {
       return 'Today is a stay-indoors day for children and elders due to severe winter smog.';

@@ -47,12 +47,6 @@ const rules: readonly Rule[] = [
     level: 'Medium',
   },
   {
-    match: /\b(?:asthma|inhalers?|spacers?|bronchodilators?|rescue\s+(?:dose|medication))\b/,
-    trace: 'Bronchial stabilization and acute airway symptom management',
-    line: 'Keeping a prescribed rescue inhaler accessible makes it easier to follow your asthma action plan.',
-    level: 'High',
-  },
-  {
     match: /\b(?:spare\s+(?:n95\s+)?masks?|(?:carry|pack)\s+(?:an?\s+)?(?:n95|kn95|ffp2|respirators?|masks?))\b/,
     trace: 'Backup respiratory protection',
     line: 'A spare respirator is available if the one you are wearing becomes damp or damaged.',
@@ -63,6 +57,12 @@ const rules: readonly Rule[] = [
     trace: 'Personal respiratory barrier protection against fine particulates',
     line: 'A well-fitting N95 respirator filters fine airborne particles during outdoor activity.',
     level: 'High',
+  },
+  {
+    match: /\b(?:asthma|inhalers?|spacers?|bronchodilators?|rescue\s+(?:dose|medication))\b/,
+    trace: 'Asthma preparedness without direct particulate mitigation',
+    line: 'Keeping a prescribed rescue inhaler accessible makes it easier to follow your asthma action plan.',
+    level: 'Low',
   },
   {
     match: /\b(?:indoor\s+plants?|houseplants?|hydrat\w*|herbal\s+tea|warm\s+water)\b/,

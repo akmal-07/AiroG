@@ -14,7 +14,7 @@ To quickly evaluate AiroG's real-time capabilities across varied demographic vul
 
 | # | Persona & City | Household Configuration | Expected Evaluator Observations |
 | :-: | :--- | :--- | :--- |
-| **1** | **Vulnerable Family in Severe Winter Smog**<br>• City: `Delhi` (or click *Delhi* quick-pill) | • **Children:** 2<br>• **Elders:** 1<br>• **Asthma:** ✅ Yes<br>• **Air Purifier:** ❌ No | • **Prominent Telemetry:** Hero card displays a PM-based AQI estimate on the CPCB scale with an observation time in IST for live data or a dated sample label for demo data.<br>• **Diurnal Inversion Window:** Identifies the daytime smog break (e.g., ~1:00 PM – 4:00 PM) vs. severe evening inversion (~8:00 PM peak).<br>• **AI-Tailored Plan:** Gemini drafts high-protection protocols (school commute precautions, wet mopping, clean-room isolation).<br>• **Dynamic Exposure Score:** Elevated vulnerability score highlights urgent risk with traceable, deterministic rule explanations. |
+| **1** | **Vulnerable Family in Severe Winter Smog**<br>• City: `Delhi` (or click *Delhi* quick-pill) | • **Children:** 2<br>• **Elders:** 1<br>• **Asthma:** ✅ Yes<br>• **Air Purifier:** ❌ No | • **Prominent Telemetry:** Hero card displays a PM-based AQI estimate on the CPCB scale with an observation time in IST for live data or a dated sample label for demo data.<br>• **Diurnal Inversion Window:** The Delhi demo shows a 2:00 PM – 4:00 PM IST forecast window and an 8:00 PM IST peak.<br>• **AI-Tailored Plan:** Gemini drafts high-protection protocols (school commute precautions, wet mopping, clean-room isolation).<br>• **Dynamic Exposure Score:** Elevated vulnerability score highlights urgent risk with traceable, deterministic rule explanations. |
 | **2** | **Working Commuter with Mechanical Filtration**<br>• City: `Mumbai` or `Bengaluru` | • **Children:** 0<br>• **Elders:** 0<br>• **Asthma:** ❌ No<br>• **Air Purifier:** ✅ Yes | • **Coastal / Plateau Dynamics:** Lower baseline AQI with vehicular rush-hour smog spikes.<br>• **Purifier-Optimized Action Items:** HEPA runtime schedules, window seal timings before evening rush hour, and N95 commuter guidance.<br>• **Immediate Exposure Drop:** Real-time score decreases reflecting mechanical indoor particulate capture. |
 | **3** | **Tier-2 / Tier-3 Regional Search**<br>• City: `Tirupati, Andhra Pradesh` (type `Tirupati` in autocomplete) | • **Children:** 1<br>• **Elders:** 0<br>• **Asthma:** ❌ No<br>• **Air Purifier:** ❌ No | • **Accessible Autocomplete:** Geocoding suggestions dropdown with keyboard navigation and active option semantics.<br>• **Direct Coordinate Resolution:** Serverless geocoding retrieves coordinates with zero client-side secret exposure.<br>• **Balanced Action Plan:** Synthesizes outdoor playtime inside the lowest-AQI stretch with transparent impact indicators (`"Comfort, not exposure"` vs `"High Impact"`). |
 
@@ -188,19 +188,19 @@ To achieve a 95+ Efficiency rating, AiroG employs aggressive code splitting and 
 
 | Metric | Before Optimization | After Optimization | Improvement |
 | :--- | :--- | :--- | :--- |
-| **Initial Critical JS (`index-*.js`)** | **279.98 kB** (84.81 kB gzip) | **180.70 kB** (57.89 kB gzip) | **-99.28 kB (-35.5%) reduction (under 183.5 kB)** |
+| **Initial Critical JS (`index-*.js`)** | **279.98 kB** (84.81 kB gzip) | **180.71 kB** (57.89 kB gzip) | **-99.27 kB (-35.5%) reduction (under 183.5 kB)** |
 | **Lazy Plan Engine (`plan-*.js`)** | *bundled in main* | **84.52 kB** (24.96 kB gzip) | Loaded dynamically on calculation |
 | **Lazy Household Form (`HouseholdForm-*.js`)** | *bundled in main* | **3.76 kB** (1.41 kB gzip) | Separate UI chunk |
 | **Lazy Plan UI (`PlanSection-*.js`)** | *bundled in main* | **15.05 kB** (4.64 kB gzip) | 15,049 raw bytes, 4,639 gzip bytes |
 | **Lazy AQI Legend (`AqiLegend-*.js`)** | *bundled in main* | **2.27 kB** (0.93 kB gzip) | Separate UI chunk |
-| **HTML (`index.html`)** | — | **2.54 kB** (1.06 kB gzip) | Document and theme bootstrap |
-| **CSS Bundle (`index-*.css`)** | 22.25 kB (4.74 kB gzip) | **29.24 kB** (5.96 kB gzip) | Purged utility CSS + Apple themes |
+| **HTML (`index.html`)** | — | **2.49 kB** (1.03 kB gzip) | Document and theme bootstrap |
+| **CSS Bundle (`index-*.css`)** | 22.25 kB (4.74 kB gzip) | **29.05 kB** (5.93 kB gzip) | Purged utility CSS + Apple themes |
 | **Demo data (`demo-*.js`)** | — | **3.90 kB** (1.34 kB gzip) | AQI fallback |
-| **Impact rules (`impact-*.js`)** | — | **10.38 kB** (4.00 kB gzip) | Plan enrichment |
+| **Impact rules (`impact-*.js`)** | — | **10.50 kB** (4.03 kB gzip) | Plan enrichment |
 | **Rule fallback (`ruleBasedPlan-*.js`)** | — | **4.06 kB** (1.86 kB gzip) | Local plan fallback |
 | **Session Cache** | None | 5-minute bounded in-memory cache | Reuses live readings with forecast data |
 
-`npm run build` type-checks the client and API, builds with Vite, and checks the **180,696-byte** entry against the **183,500-byte** raw limit through [scripts/check-bundle.mjs](scripts/check-bundle.mjs).
+`npm run build` type-checks the client and API, builds with Vite, and checks the **180,710-byte** entry against the **183,500-byte** raw limit through [scripts/check-bundle.mjs](scripts/check-bundle.mjs).
 
 ---
 
@@ -281,7 +281,7 @@ vercel dev
 ### Verification
 
 ```bash
-# Run Vitest unit test suite (181 tests across 17 files)
+# Run Vitest unit test suite (186 tests across 17 files)
 npm test
 
 # Run strict TypeScript type-checking across both src/ and api/
@@ -295,11 +295,11 @@ npm run build
 
 ## 8. Test Suite Summary
 
-Vitest reports **181 passing tests across 17 files**.
+Vitest reports **186 passing tests across 17 files**.
 
 | Vitest file | Tests | Coverage |
 | :--- | ---: | :--- |
-| `api/__tests__/aqi.test.ts` | 12 | AQI endpoint, geocoding, direct coordinates, and upstream errors |
+| `api/__tests__/aqi.test.ts` | 15 | AQI endpoint, India-first geocoding, qualified queries, direct coordinates, and upstream errors |
 | `api/__tests__/plan.test.ts` | 13 | Gemini configuration, validation, and upstream retries |
 | `api/__tests__/suggest.test.ts` | 11 | Geocoding, caching, and fallback locations |
 | `api/__tests__/utils.test.ts` | 10 | CORS, method handling, query sanitization, and environment variables |
@@ -311,12 +311,12 @@ Vitest reports **181 passing tests across 17 files**.
 | `src/features/aqi/__tests__/CitySearchBar.test.tsx` | 9 | Combobox keyboard behavior, stale suggestions, and validation semantics |
 | `src/features/aqi/__tests__/aqi.test.ts` | 19 | CPCB math, demo consistency, forecast windows, Unicode search, and coordinate isolation |
 | `src/features/aqi/__tests__/cache.test.ts` | 8 | Cache lifecycle and cancellation |
-| `src/features/plan/__tests__/impact.test.ts` | 21 | Impact rules, distinct explanations, and score boundaries |
+| `src/features/plan/__tests__/impact.test.ts` | 23 | Impact rules, distinct explanations, score boundaries, inhaler preparedness, and purifier-aware headlines |
 | `src/features/plan/__tests__/plan.test.ts` | 16 | Plan validation, caching, and deterministic fallback |
 | `scripts/check-bundle.test.ts` | 2 | Exact raw bundle limit boundary |
 | `src/features/household/components/HouseholdForm.test.tsx` | 2 | Count limits and switch behavior |
 | `src/features/theme/useTheme.test.ts` | 2 | Storage, OS synchronization, and listener cleanup |
-| **Total** | **181** | **17 files** |
+| **Total** | **186** | **17 files** |
 
 
 ---

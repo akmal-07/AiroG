@@ -171,13 +171,13 @@ Each action item is categorized into one of four deterministic tiers:
 
 ## 6. Bundle Optimization & Code Splitting Architecture
 
-`npm run build` type-checks the client and API, runs Vite, and enforces the **183,500-byte** raw JS entry limit with [scripts/check-bundle.mjs](../scripts/check-bundle.mjs). The build retains runtime Zod validation in a deferred chunk. The bundle sizes below are rounded from the files on disk. The entry is 180,696 raw bytes and PlanSection is 15,049 raw bytes.
+`npm run build` type-checks the client and API, runs Vite, and enforces the **183,500-byte** raw JS entry limit with [scripts/check-bundle.mjs](../scripts/check-bundle.mjs). The build retains runtime Zod validation in a deferred chunk. The bundle sizes below are rounded from the files on disk. The entry is 180,710 raw bytes and 57,892 gzip bytes, and PlanSection is 15,049 raw bytes.
 
 ```
 [ initial page load ]
    ├── index.html (2.54 kB / 1.06 kB gzip)
-   ├── index-*.css (29.24 kB / 5.96 kB gzip)
-   ├── index-*.js (180.70 kB / 57.89 kB gzip)
+   ├── index-*.css (29.05 kB / 5.93 kB gzip)
+   ├── index-*.js (180.71 kB / 57.89 kB gzip)
    │     ├── React 18 & ReactDOM
    │     ├── AqiHeroCard, CitySearchBar, AqiStatusBanner, Header, Footer
    │     ├── ErrorBoundary & useAirQualityDashboard
@@ -198,7 +198,7 @@ Each action item is categorized into one of four deterministic tiers:
          └── Plan fetching, validation, and caching
    ├── ruleBasedPlan-*.js (4.06 kB / 1.86 kB gzip)
    ├── demo-*.js (3.90 kB / 1.34 kB gzip)
-   └── impact-*.js (10.38 kB / 4.00 kB gzip)
+   └── impact-*.js (10.50 kB / 4.03 kB gzip)
 ```
 
 ### Key Invariants:
@@ -229,4 +229,4 @@ Each action item is categorized into one of four deterministic tiers:
 
 Demo mode works without API keys once the necessary app assets have loaded. App sections with failed chunk imports offer a page reload.
 
-Vitest reports **181 passing tests across 17 files**. See the [per-file breakdown](../README.md#8-test-suite-summary).
+Vitest reports **186 passing tests across 17 files**. This includes 15 AQI API tests and 23 impact tests. See the [per-file breakdown](../README.md#8-test-suite-summary).
