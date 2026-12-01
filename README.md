@@ -6,6 +6,11 @@
 > **Live Demo:** [https://airog.vercel.app](https://airog.vercel.app)  
 > **Repository:** [https://github.com/akmal-07/AiroG](https://github.com/akmal-07/AiroG)
 
+![Hack2Skill Rank #104](https://img.shields.io/badge/PromptWars_Ch6-Rank_%23104_(Top_0.2%25)-10B981?style=flat-square)
+![AI Evaluation 97.29/100](https://img.shields.io/badge/AI_Score-97.29%2F100-0071E3?style=flat-square)
+
+> **Result:** Ranked **#104 / 54,000+ (Top 0.2%)** in Hack2Skill PromptWars Challenge 6 (Google for Developers) with a **97.29/100** AI evaluation score (**100** Security, **100** Efficiency, **100** Alignment, **99** Testing, **99** Accessibility).
+
 ---
 
 ## ⚡ Evaluator Sample Inputs & Test Scenarios
